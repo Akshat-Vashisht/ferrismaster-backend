@@ -1,0 +1,24 @@
+use crate::jwt_auth::auth;
+use crate::{apis::user::user_handler, AppState};
+use axum::{
+    middleware,
+    routing::{get, post},
+    Router,
+};
+
+pub fn user_routes(state: &AppState) -> Router {
+    Router::new()
+        .route("/register", post(user_handler::register_user_handler))
+        .route("/login", post(user_handler::login_user_handler))
+        .route(
+            "/logout",
+            get(user_handler::logout_handler)
+                .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
+        )
+        .route(
+            "/",
+            get(user_handler::get_me_handler)
+                .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
+        )
+        .with_state(state.clone())
+}
