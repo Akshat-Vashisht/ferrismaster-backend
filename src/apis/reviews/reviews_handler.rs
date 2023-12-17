@@ -3,6 +3,7 @@ use crate::apis::reviews::reviews_model::{
 };
 use crate::apis::user::user_model::User;
 use crate::AppState;
+use axum::extract::Path;
 use axum::Extension;
 use axum::{extract::State, response::IntoResponse, Json};
 use chrono::Utc;
@@ -126,4 +127,28 @@ pub async fn reviews_get(
         requested_reviews,
     };
     Json(json!(reviews))
+}
+
+pub async fn reviews_get_by_id(
+    Path(id): Path<String>,
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let query_result = sqlx::query_as!(
+        ReviewModel,
+        "SELECT * FROM project_reviews WHERE id = $1",
+        id
+    )
+    .fetch_all(&conn)
+    .await;
+
+    let review = query_result.unwrap();
+    if review.len() == 0 {
+        Json(json!({"Status":"Failed","Description":"No review for that id"}))
+    } else if review[0].submitted_by != user.id {
+        Json(json!({"Status":"Failed", "Description":"Only user that submitted review can view"}))
+    } else {
+        Json(json!({"Status":"Success","Data":review}))
+    }
 }
