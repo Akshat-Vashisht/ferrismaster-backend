@@ -1,5 +1,5 @@
-use crate::{apis::organization::organization_handler, jwt_auth::auth, AppState};
-use axum::{middleware, routing::get, Router};
+use crate::{apis::organization::organization_handler, AppState};
+use axum::routing::{get, Router};
 
 pub fn organization_routes(state: &AppState) -> Router {
     Router::new()

@@ -38,13 +38,14 @@ CREATE TABLE IF NOT EXISTS positions(
 );
 
 CREATE TABLE IF NOT EXISTS users (
-	  id UUID DEFAULT (uuid_generate_v4()),
+	  id VARCHAR DEFAULT (uuid_generate_v4()),
 	  firstname VARCHAR(255) NOT NULL,
 	  lastname VARCHAR(255) NOT NULL,
 	  email VARCHAR(255) NOT NULL,
 	  password VARCHAR(255) NOT NULL,
 	  role_id VARCHAR(64) NOT NULL,
 	  title VARCHAR(255),
+	  manager_id VARCHAR(255),
 	  organization_id VARCHAR(255) NOT NULL,
 	  position_id VARCHAR(255),
 	  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS projects (
 
 CREATE TABLE IF NOT EXISTS project_reviews (
 	  id VARCHAR(255),
-	  submitted_by UUID,
+	  submitted_by VARCHAR(255) NOT NULL,
 	  status VARCHAR(255) NOT NULL, 
 	--   schema_id VARCHAR(255) NOT NULL,
 	  responses JSONB NOT NULL,

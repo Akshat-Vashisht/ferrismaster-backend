@@ -61,13 +61,14 @@ pub async fn register_user_handler(
 
     let user = sqlx::query_as!(
         User,
-        "INSERT INTO users (firstname, lastname, email, password, role_id, title, organization_id, position_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
-        body.firstname.to_string(),
-        body.lastname.to_string(),
-        body.email.to_string().to_ascii_lowercase(),
+        "INSERT INTO users (firstname, lastname, email, password, role_id, title, manager_id, organization_id, position_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+        body.firstname,
+        body.lastname,
+        body.email.to_ascii_lowercase(),
         hashed_password,
         body.role_id,
         body.title,
+        body.manager_id,
         body.organization_id,
         body.position_id
     )
@@ -133,8 +134,8 @@ pub async fn login_user_handler(
     let now = chrono::Utc::now();
     let iat = now.timestamp() as usize;
 
-    // CHANGE EXPIRY HERE ACC TO USE
-    let exp = (now + chrono::Duration::seconds(5)).timestamp() as usize;
+    // CHANGE EXPIRY HERE ACCORDING TO USE
+    let exp = (now + chrono::Duration::minutes(60)).timestamp() as usize;
     let claims: TokenClaims = TokenClaims {
         sub: user.id.to_string(),
         exp,
@@ -193,7 +194,7 @@ pub async fn get_me_handler(
 
 fn filter_user_record(user: &User) -> FilteredUser {
     FilteredUser {
-        id: user.id.to_string(),
+        id: user.id.to_owned(),
         email: user.email.to_owned(),
         firstname: user.firstname.to_owned(),
         lastname: user.lastname.to_owned(),

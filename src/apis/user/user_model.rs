@@ -3,13 +3,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize, sqlx::FromRow, Serialize, Clone)]
 pub struct User {
-    pub id: uuid::Uuid,
+    pub id: String,
     pub firstname: String,
     pub lastname: String,
     pub email: String,
     pub password: String,
     pub role_id: String,
     pub title: Option<String>,
+    pub manager_id: Option<String>,
     pub organization_id: String,
     pub position_id: Option<String>,
     pub created_at: NaiveDateTime,
@@ -30,6 +31,7 @@ pub struct RegisterUserSchema {
     pub password: String,
     pub role_id: String,
     pub title: Option<String>,
+    pub manager_id: Option<String>,
     pub organization_id: String,
     pub position_id: Option<String>,
 }

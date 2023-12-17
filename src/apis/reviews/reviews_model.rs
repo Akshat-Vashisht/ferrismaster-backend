@@ -12,7 +12,7 @@ pub struct CreateReviewRequestModel {
 #[derive(Serialize, Deserialize)]
 pub struct ReviewModel {
     pub id: String,
-    pub submitted_by: Option<uuid::Uuid>,
+    pub submitted_by: String,
     pub status: String,
     pub responses: serde_json::Value,
     pub original_review_id: Option<String>,

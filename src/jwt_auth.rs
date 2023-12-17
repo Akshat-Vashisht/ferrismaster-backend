@@ -78,16 +78,20 @@ pub async fn auth<B>(
     })?;
 
     let conn = state.db_pool;
-    let user = sqlx::query_as!(User, "SELECT * FROM users WHERE id = $1", user_id,)
-        .fetch_optional(&conn)
-        .await
-        .map_err(|e| {
-            let json_error = ErrorResponse {
-                status: "Failed",
-                description: format!("Error fetching user from database: {}", e),
-            };
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(json_error))
-        })?;
+    let user = sqlx::query_as!(
+        User,
+        "SELECT * FROM users WHERE id = $1",
+        user_id.to_string(),
+    )
+    .fetch_optional(&conn)
+    .await
+    .map_err(|e| {
+        let json_error = ErrorResponse {
+            status: "Failed",
+            description: format!("Error fetching user from database: {}", e),
+        };
+        (StatusCode::INTERNAL_SERVER_ERROR, Json(json_error))
+    })?;
 
     let user = user.ok_or_else(|| {
         let json_error = ErrorResponse {
