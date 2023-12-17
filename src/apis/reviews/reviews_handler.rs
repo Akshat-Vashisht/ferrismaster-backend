@@ -1,11 +1,13 @@
 use crate::apis::reviews::reviews_model::{
-    CreateReviewRequestModel, GetReviewsResponse, ReviewModel,
+    CreateReviewRequestModel, GetReviewsResponse, ManagerResponseModel, ReviewModel,
 };
 use crate::apis::user::user_model::User;
 use crate::AppState;
-use axum::extract::Path;
-use axum::Extension;
-use axum::{extract::State, response::IntoResponse, Json};
+use axum::{
+    extract::{Path, State},
+    response::IntoResponse,
+    Extension, Json,
+};
 use chrono::Utc;
 use serde_json::json;
 use sqlx::PgPool;
@@ -150,5 +152,51 @@ pub async fn reviews_get_by_id(
         Json(json!({"Status":"Failed", "Description":"Only user that submitted review can view"}))
     } else {
         Json(json!({"Status":"Success","Data":review}))
+    }
+}
+
+pub async fn reviews_add_manager_response(
+    Path(id): Path<String>,
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Json(body): Json<ManagerResponseModel>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+
+    let query_result = sqlx::query_as!(
+        ReviewModel,
+        "SELECT * FROM project_reviews WHERE original_review_id = $1 and submitted_by = $2",
+        id,
+        user.id
+    )
+    .fetch_one(&conn)
+    .await;
+
+    if query_result.is_err() {
+        return Json(json!({
+            "Status": "Failed",
+            "Description": format!("No original review with id: {} for user {}", id, user.id)
+        }));
+    }
+
+    let current_time = Utc::now().naive_utc();
+    let query_result = sqlx::query_as!(
+        ReviewModel,
+        "UPDATE project_reviews SET status = $1, responses = $2, submitted_at = $3 WHERE original_review_id = $4 RETURNING *",
+        "SUBMITTED",
+        body.responses,
+        current_time,
+        id
+    )
+    .fetch_one(&conn)
+    .await;
+
+    match query_result {
+        Ok(review) => Json(json!({"Status":"Success",
+                            "Updated Data":review})),
+        Err(e) => Json(json!({
+            "Status": "Failed",
+            "Description": format!("Failed to update: {e}")
+        })),
     }
 }

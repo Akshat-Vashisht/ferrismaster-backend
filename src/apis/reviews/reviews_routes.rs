@@ -9,7 +9,11 @@ pub fn reviews_routes(state: &AppState) -> Router {
         )
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state.clone())
-        .route("/:id", get(reviews_handler::reviews_get_by_id))
+        .route(
+            "/:id",
+            get(reviews_handler::reviews_get_by_id)
+                .post(reviews_handler::reviews_add_manager_response),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state.clone())
 }

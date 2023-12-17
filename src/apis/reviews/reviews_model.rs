@@ -28,6 +28,10 @@ pub struct GetReviewsResponse {
     pub requested_reviews: Vec<ReviewModel>,
 }
 
+#[derive(Serialize, Deserialize)]
+pub struct ManagerResponseModel {
+    pub responses: serde_json::Value,
+}
 // id VARCHAR(255),
 // submittedby VARCHAR(255) NOT NULL,
 // status VARCHAR(255) NOT NULL,
