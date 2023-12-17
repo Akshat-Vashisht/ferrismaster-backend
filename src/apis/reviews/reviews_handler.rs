@@ -1,4 +1,6 @@
-use crate::apis::reviews::reviews_model::{CreateReviewRequestModel, ReviewModel};
+use crate::apis::reviews::reviews_model::{
+    CreateReviewRequestModel, GetReviewsResponse, ReviewModel,
+};
 use crate::apis::user::user_model::User;
 use crate::AppState;
 use axum::Extension;
@@ -81,4 +83,47 @@ pub async fn add_manager_review_request(
         Ok(review) => json!(review),
         Err(e) => json!({"Status": "Failed","Description": format!("{:?}", e)}),
     }
+}
+
+pub async fn reviews_get(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let user_id = user.id;
+    let query_result = sqlx::query_as!(
+        ReviewModel,
+        "SELECT * FROM project_reviews WHERE submitted_by = $1",
+        user_id
+    )
+    .fetch_all(&conn)
+    .await;
+    if query_result.is_err() {
+        return Json(json!({
+            "Status": "Failed",
+            "Description": "Failed to get values from the database"
+        }));
+    }
+    let reviews = query_result.unwrap();
+    if reviews.is_empty() {
+        return Json(json!({
+            "Status": "Failed",
+            "Description": "No reviews for that user",
+        }));
+    }
+
+    let mut requested_reviews: Vec<ReviewModel> = vec![];
+    let mut completed_reviews: Vec<ReviewModel> = vec![];
+    for review in reviews.iter() {
+        match review.status.as_str() {
+            "SUBMITTED" => completed_reviews.push(review.clone()),
+            "REQUESTED" => requested_reviews.push(review.clone()),
+            _ => continue,
+        }
+    }
+    let reviews = GetReviewsResponse {
+        completed_reviews,
+        requested_reviews,
+    };
+    Json(json!(reviews))
 }

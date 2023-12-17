@@ -9,7 +9,7 @@ pub struct CreateReviewRequestModel {
     pub organization_id: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct ReviewModel {
     pub id: String,
     pub submitted_by: String,
@@ -20,6 +20,12 @@ pub struct ReviewModel {
     pub organization_id: Option<String>,
     pub created_at: NaiveDateTime,
     pub submitted_at: Option<NaiveDateTime>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct GetReviewsResponse {
+    pub completed_reviews: Vec<ReviewModel>,
+    pub requested_reviews: Vec<ReviewModel>,
 }
 
 // id VARCHAR(255),
