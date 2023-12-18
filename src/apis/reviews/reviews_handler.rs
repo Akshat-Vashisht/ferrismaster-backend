@@ -146,7 +146,7 @@ pub async fn reviews_get_by_id(
     .await;
 
     let review = query_result.unwrap();
-    if review.len() == 0 {
+    if review.is_empty() {
         Json(json!({"Status":"Failed","Description":"No review for that id"}))
     } else if review[0].submitted_by != user.id {
         Json(json!({"Status":"Failed", "Description":"Only user that submitted review can view"}))
