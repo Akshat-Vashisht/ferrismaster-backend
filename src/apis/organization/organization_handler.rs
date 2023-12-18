@@ -37,7 +37,7 @@ pub async fn organization_add(
     let conn = state.db_pool;
     let query_result = sqlx::query_as!(
         OrganizationDetailsModel,
-        "insert into organization_details values ($1,$2,$3,$4,$5) RETURNING *",
+        "INSERT INTO organization_details VALUES ($1,$2,$3,$4,$5) RETURNING *",
         body.id,
         body.name,
         body.subdomain,

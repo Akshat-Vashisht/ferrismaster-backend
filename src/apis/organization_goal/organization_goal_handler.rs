@@ -35,7 +35,7 @@ pub async fn organization_goal_add(
     let conn = state.db_pool;
     let query_result = sqlx::query_as!(
         OrganizationGoalModel,
-        "insert into organization_goals values ($1,$2,$3,$4,$5) RETURNING *",
+        "INSERT INTO organization_goals VALUES ($1,$2,$3,$4,$5) RETURNING *",
         body.id,
         body.name,
         body.description,
@@ -54,7 +54,7 @@ pub async fn organization_goal_add(
                 let goal_id = body.id.to_string().replace("\"", "");
                 return Json(json!({
                     "Status": "Failed",
-                    "Description": format!("Goal  with goal_id {} already exists", goal_id)
+                    "Description": format!("Goal with goal_id {} already exists", goal_id)
                 }));
             }
             Json(json!({"Status": "Failed","Description": format!("{:?}", e)}))

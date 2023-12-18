@@ -38,7 +38,7 @@ pub async fn roles_add(
     let conn = state.db_pool;
     let query_result = sqlx::query_as!(
         RolesModel,
-        "insert into roles values ($1,$2) RETURNING *",
+        "INSERT INTO roles VALUES ($1,$2) RETURNING *",
         body.id,
         body.name
     )
@@ -54,7 +54,7 @@ pub async fn roles_add(
                 let role_id = body.id.to_string().replace("\"", "");
                 return Json(json!({
                     "Status": "Failed",
-                    "Description": format!("Organization ID with id {} already exists", role_id)
+                    "Description": format!("Role ID with id {} already exists", role_id)
                 }));
             }
             Json(json!({"Status": "Failed","Description": format!("{:?}", e)}))
@@ -76,7 +76,7 @@ pub async fn roles_get_by_id(
         Ok(role) => Json(json!(role)),
         Err(_) => Json(json!({
         "Status": "Failed",
-            "Description": format!("No position with id: {id}")
+            "Description": format!("No role with id: {id}")
         })),
     }
 }

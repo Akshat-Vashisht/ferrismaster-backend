@@ -40,7 +40,7 @@ pub async fn positions_add(
     let conn = state.db_pool;
     let query_result = sqlx::query_as!(
         PositionsModel,
-        "insert into positions values ($1,$2) RETURNING *",
+        "INSERT INTO positions VALUES ($1,$2) RETURNING *",
         body.id,
         body.name,
     )
@@ -56,7 +56,7 @@ pub async fn positions_add(
                 let position_id = body.id.to_string().replace("\"", "");
                 return Json(json!({
                     "Status": "Failed",
-                    "Description": format!("Organization ID with id {} already exists", position_id)
+                    "Description": format!("Position ID with id {} already exists", position_id)
                 }));
             }
             Json(json!({"Status": "Failed","Description": format!("{:?}", e)}))

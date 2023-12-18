@@ -38,7 +38,7 @@ pub async fn paybands_add(
     let conn = state.db_pool;
     let query_result = sqlx::query_as!(
         PaybandsModel,
-        "insert into paybands values ($1,$2,$3,$4,$5,$6) RETURNING *",
+        "INSERT INTO paybands VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
         body.id,
         body.organization_id,
         body.high,
@@ -57,7 +57,7 @@ pub async fn paybands_add(
                 let payband_id = body.id.to_string().replace("\"", "");
                 return Json(json!({
                     "Status": "Failed",
-                    "Description": format!("Organization ID with id {} already exists", payband_id)
+                    "Description": format!("Payband ID with id {} already exists", payband_id)
                 }));
             }
             Json(json!({"Status": "Failed","Description": format!("{:?}", e)}))

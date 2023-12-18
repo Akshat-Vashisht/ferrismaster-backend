@@ -22,7 +22,7 @@ pub async fn reviews_add(
     let submitted_at = &Utc::now().naive_utc();
     let query_result = sqlx::query_as!(
         ReviewModel,
-        "INSERT INTO project_reviews (id, submitted_by, status, responses , project_id, organization_id, submitted_at)VALUES ($1,$2,$3,$4,$5,$6, $7) RETURNING *",
+        "INSERT INTO project_reviews (id, submitted_by, status, responses , project_id, organization_id, submitted_at) VALUES ($1,$2,$3,$4,$5,$6, $7) RETURNING *",
         body.id,
         user.id,
         "SUBMITTED",
@@ -72,7 +72,7 @@ pub async fn add_manager_review_request(
     }
     let query_result = sqlx::query_as!(
         ReviewModel,
-        "INSERT INTO project_reviews (id, submitted_by, status, responses , original_review_id, project_id, organization_id)VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *",
+        "INSERT INTO project_reviews (id, submitted_by, status, responses , original_review_id, project_id, organization_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *",
         review_id,
         manager_id,
         "REQUESTED",
