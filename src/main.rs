@@ -12,6 +12,7 @@ pub mod apis {
     pub mod reviews;
     pub mod roles;
     pub mod user;
+    pub mod projects;
 }
 mod errors;
 mod routes;
