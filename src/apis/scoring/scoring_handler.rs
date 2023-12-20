@@ -49,3 +49,13 @@ async fn fetch_unscored_completed_reviews(conn: PgPool) -> Result<Vec<TestModel>
 
     query_result
 }
+
+pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let res = fetch_unscored_completed_reviews(conn).await;
+
+    let mut scores: Vec<f64> = vec![];
+    for manager_review in res.iter() {}
+    // Need to seperate the logic for fetch_review_by_id in review module
+    todo!()
+}

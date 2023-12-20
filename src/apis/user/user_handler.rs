@@ -67,10 +67,10 @@ pub async fn register_user_handler(
         body.last_name,
         body.email.to_ascii_lowercase(),
         hashed_password,
-        body.organization_id,
         body.role,
         body.title,
-        body.manager_id
+        body.manager_id,
+        body.organization_id
     )
     .fetch_one(&conn)
     .await

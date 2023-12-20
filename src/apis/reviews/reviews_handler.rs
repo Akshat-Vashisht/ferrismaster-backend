@@ -10,7 +10,7 @@ use axum::{
 };
 use chrono::Utc;
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{PgPool, Pool, Postgres};
 use uuid::Uuid;
 
 pub async fn reviews_add(
@@ -141,14 +141,7 @@ pub async fn reviews_get_by_id(
     Extension(user): Extension<User>,
 ) -> impl IntoResponse {
     let conn = state.db_pool;
-    let query_result = sqlx::query_as!(
-        ReviewModel,
-        "SELECT * FROM project_reviews WHERE id = $1",
-        id
-    )
-    .fetch_all(&conn)
-    .await;
-
+    let query_result = fetch_review_by_id(conn, id).await;
     let review = query_result.unwrap();
     if review.is_empty() {
         Json(json!({"Status":"Failed","Description":"No review for that id"}))
@@ -212,4 +205,18 @@ fn get_manager_schema_id(direct_report_schema_id: &str) -> String {
         "ongoing" => "ongoing_manager".to_string(),
         _ => "Unknown".to_string(),
     }
+}
+
+pub async fn fetch_review_by_id(
+    conn: Pool<Postgres>,
+    review_id: String,
+) -> Result<Vec<ReviewModel>, sqlx::Error> {
+    let query_result = sqlx::query_as!(
+        ReviewModel,
+        "SELECT * FROM project_reviews WHERE id = $1",
+        review_id
+    )
+    .fetch_all(&conn)
+    .await;
+    query_result
 }
