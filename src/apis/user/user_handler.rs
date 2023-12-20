@@ -61,16 +61,16 @@ pub async fn register_user_handler(
 
     let user = sqlx::query_as!(
         User,
-        "INSERT INTO users (firstname, lastname, email, password, role_id, title, manager_id, organization_id, position_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
-        body.firstname,
-        body.lastname,
+        "INSERT INTO users (id, first_name, last_name, email, password, role, title, manager_id, organization_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+        body.id,
+        body.first_name,
+        body.last_name,
         body.email.to_ascii_lowercase(),
         hashed_password,
-        body.role_id,
-        body.title,
-        body.manager_id,
         body.organization_id,
-        body.position_id
+        body.role,
+        body.title,
+        body.manager_id
     )
     .fetch_one(&conn)
     .await
@@ -196,7 +196,7 @@ fn filter_user_record(user: &User) -> FilteredUser {
     FilteredUser {
         id: user.id.to_owned(),
         email: user.email.to_owned(),
-        firstname: user.firstname.to_owned(),
-        lastname: user.lastname.to_owned(),
+        first_name: user.first_name.to_owned(),
+        last_name: user.last_name.to_owned(),
     }
 }

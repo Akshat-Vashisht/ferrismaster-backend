@@ -1,19 +1,14 @@
 use axum::{extract::State, response::IntoResponse, Json};
 use serde_json::json;
 
-use crate::apis::paybands::paybands_model::{
-    PaybandsModel,CreatePaybandsModel,
-};
+use crate::apis::paybands::paybands_model::{CreatePaybandsModel, PaybandsModel};
 use crate::AppState;
 
 pub async fn paybands_get(State(state): State<AppState>) -> impl IntoResponse {
     let conn = state.db_pool;
-    let query_result = sqlx::query_as!(
-        PaybandsModel,
-        "SELECT * FROM PAYBANDS",
-    )
-    .fetch_all(&conn)
-    .await;
+    let query_result = sqlx::query_as!(PaybandsModel, "SELECT * FROM PAYBANDS",)
+        .fetch_all(&conn)
+        .await;
     if query_result.is_err() {
         return Json(json!({
             "Status": "Failed",
@@ -38,13 +33,12 @@ pub async fn paybands_add(
     let conn = state.db_pool;
     let query_result = sqlx::query_as!(
         PaybandsModel,
-        "INSERT INTO paybands VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
-        body.id,
+        "INSERT INTO paybands VALUES ($1,$2,$3,$4,$5) RETURNING *",
         body.organization_id,
+        body.title,
         body.high,
         body.mid,
         body.low,
-        body.position_id
     )
     .fetch_one(&conn)
     .await;
@@ -54,10 +48,9 @@ pub async fn paybands_add(
             if e.to_string()
                 .contains("duplicate key value violates unique constraint")
             {
-                let payband_id = body.id.to_string().replace("\"", "");
                 return Json(json!({
                     "Status": "Failed",
-                    "Description": format!("Payband ID with id {} already exists", payband_id)
+                    "Description": format!("Payband ID with org id {} and title: {} already exists", body.organization_id, body.title)
                 }));
             }
             Json(json!({"Status": "Failed","Description": format!("{:?}", e)}))

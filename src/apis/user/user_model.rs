@@ -4,15 +4,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Deserialize, sqlx::FromRow, Serialize, Clone)]
 pub struct User {
     pub id: String,
-    pub firstname: String,
-    pub lastname: String,
+    pub first_name: String,
+    pub last_name: String,
     pub email: String,
     pub password: String,
-    pub role_id: String,
+    pub organization_id: String,
+    pub role: String,
     pub title: Option<String>,
     pub manager_id: Option<String>,
-    pub organization_id: String,
-    pub position_id: Option<String>,
     pub created_at: NaiveDateTime,
 }
 
@@ -25,15 +24,15 @@ pub struct TokenClaims {
 
 #[derive(Debug, Deserialize)]
 pub struct RegisterUserSchema {
-    pub firstname: String,
-    pub lastname: String,
+    pub id: String,
+    pub first_name: String,
+    pub last_name: String,
     pub email: String,
     pub password: String,
-    pub role_id: String,
+    pub organization_id: String,
+    pub role: String,
     pub title: Option<String>,
     pub manager_id: Option<String>,
-    pub organization_id: String,
-    pub position_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -45,8 +44,8 @@ pub struct LoginUserSchema {
 #[derive(Debug, Serialize)]
 pub struct FilteredUser {
     pub id: String,
-    pub firstname: String,
-    pub lastname: String,
+    pub first_name: String,
+    pub last_name: String,
     pub email: String,
 }
 

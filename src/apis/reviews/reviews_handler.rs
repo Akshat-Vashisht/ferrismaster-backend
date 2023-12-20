@@ -19,22 +19,26 @@ pub async fn reviews_add(
     Json(body): Json<CreateReviewRequestModel>,
 ) -> impl IntoResponse {
     let conn = state.db_pool;
-    let submitted_at = &Utc::now().naive_utc();
+    let created_at = &Utc::now().naive_utc();
     let query_result = sqlx::query_as!(
         ReviewModel,
-        "INSERT INTO project_reviews (id, submitted_by, status, responses , project_id, organization_id, submitted_at) VALUES ($1,$2,$3,$4,$5,$6, $7) RETURNING *",
+        "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses, created_at) VALUES ($1,$2,$3,$4,$5,$6, $7, $8, $9, $10) RETURNING *",
         body.id,
-        user.id,
-        "SUBMITTED",
-        body.responses,
-        body.project_id,
         user.organization_id,
-        submitted_at
+        user.id,
+        body.project_name,
+        body.project_description,
+        body.project_size,
+        "SUBMITTED",
+        body.schema_id,
+        body.responses,
+        created_at
     )
     .fetch_one(&conn)
     .await;
+    let manager_schema_id = get_manager_schema_id(&body.schema_id);
     let manager_review_request_result =
-        add_manager_review_request(&conn, user, &body.id, &body.project_id).await;
+        add_manager_review_request(&conn, user, &body, &manager_schema_id).await;
     match query_result {
         Ok(review) => Json(
             json!({"Status":"Success", "User data":review , "Manager Data": manager_review_request_result}),
@@ -57,14 +61,10 @@ pub async fn reviews_add(
 pub async fn add_manager_review_request(
     conn: &PgPool,
     user: User,
-    original_review_id: &String,
-    project_id: &String,
+    body: &CreateReviewRequestModel,
+    schema_id: &str,
 ) -> serde_json::Value {
-    let manager_id = user.manager_id;
-    let organization_id = user.organization_id;
-    let responses = json!({});
-    let review_id = Uuid::new_v4().to_string();
-    if manager_id == None {
+    if user.manager_id == None {
         return json!({
             "Status": "Failed",
             "Description": "No manager found for user"
@@ -72,14 +72,18 @@ pub async fn add_manager_review_request(
     }
     let query_result = sqlx::query_as!(
         ReviewModel,
-        "INSERT INTO project_reviews (id, submitted_by, status, responses , original_review_id, project_id, organization_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *",
-        review_id,
-        manager_id,
+        "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses , original_review_id, created_at ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
+        Uuid::new_v4().to_string(),
+        user.organization_id,
+        user.id,
+        body.project_name,
+        body.project_description,
+        body.project_size,
         "REQUESTED",
-        responses,
-        original_review_id,
-        project_id,
-        organization_id
+        schema_id,
+        json!({}),
+        body.id,
+        &Utc::now().naive_utc()
     ).fetch_one(conn)
     .await;
     match query_result {
@@ -198,5 +202,14 @@ pub async fn reviews_add_manager_response(
             "Status": "Failed",
             "Description": format!("Failed to update: {e}")
         })),
+    }
+}
+
+fn get_manager_schema_id(direct_report_schema_id: &str) -> String {
+    match direct_report_schema_id {
+        "endproj" => "endproj_manager".to_string(),
+        "midproj" => "midproj_manager".to_string(),
+        "ongoing" => "ongoing_manager".to_string(),
+        _ => "Unknown".to_string(),
     }
 }

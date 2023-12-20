@@ -66,11 +66,9 @@ pub async fn organization_add(
 
 pub async fn get_total_organization_count(State(state): State<AppState>) -> impl IntoResponse {
     let conn = state.db_pool;
-    let count_result = sqlx::query!(
-        "SELECT COUNT(*) FROM ORGANIZATION_DETAILS"
-    )
-    .fetch_one(&conn)
-    .await;
+    let count_result = sqlx::query!("SELECT COUNT(*) FROM ORGANIZATION_DETAILS")
+        .fetch_one(&conn)
+        .await;
 
     if let Ok(result) = count_result {
         let total_count: i64 = result.count.unwrap_or_default();

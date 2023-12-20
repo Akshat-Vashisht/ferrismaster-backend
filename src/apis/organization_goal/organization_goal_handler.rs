@@ -37,10 +37,10 @@ pub async fn organization_goal_add(
         OrganizationGoalModel,
         "INSERT INTO organization_goals VALUES ($1,$2,$3,$4,$5) RETURNING *",
         body.id,
+        body.organization_id,
         body.name,
         body.description,
         body.status,
-        body.organization_id
     )
     .fetch_one(&conn)
     .await;
