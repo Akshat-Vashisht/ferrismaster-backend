@@ -9,10 +9,11 @@ pub mod apis {
     pub mod organization_goal;
     pub mod paybands;
     pub mod positions;
+    pub mod projects;
     pub mod reviews;
     pub mod roles;
+    pub mod scoring;
     pub mod user;
-    pub mod projects;
 }
 mod errors;
 mod routes;

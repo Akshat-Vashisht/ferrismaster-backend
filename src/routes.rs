@@ -4,6 +4,7 @@ use crate::apis::paybands::paybands_routes;
 // use crate::apis::positions::positions_routes;
 // use crate::apis::projects::projects_routes;
 use crate::apis::reviews::reviews_routes;
+use crate::apis::scoring::scoring_routes;
 // use crate::apis::roles::roles_routes;
 use crate::apis::user::user_routes;
 use crate::AppState;
@@ -27,5 +28,6 @@ pub fn configure(state: AppState) -> Router {
         // )
         .nest("/apis/paybands", paybands_routes::paybands_routes(&state))
         .nest("/apis/reviews", reviews_routes::reviews_routes(&state))
+        .nest("/apis/scoring", scoring_routes::scoring_routes(&state))
     // .nest("/apis/projects", projects_routes::projects_routes(&state))
 }
