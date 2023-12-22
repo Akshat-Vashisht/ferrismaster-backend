@@ -1,7 +1,7 @@
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct TestModel {
     pub id: String,
     pub organization_id: String,
@@ -19,4 +19,25 @@ pub struct TestModel {
     pub employee_review_id: Option<String>,
     pub manager_review_id: Option<String>,
     pub score: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ProjectScoresModel {
+    pub organization_id: String,
+    pub user_id: String,
+    pub employee_review_id: String,
+    pub manager_review_id: String,
+    pub score: f64,
+    pub project_size: i32,
+    pub created_at: NaiveDateTime,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct InsertProjectScoresModel<'a> {
+    pub organization_id: &'a str,
+    pub user_id: &'a str,
+    pub employee_review_id: &'a str,
+    pub manager_review_id: &'a str,
+    pub score: f64,
+    pub project_size: i32,
 }
