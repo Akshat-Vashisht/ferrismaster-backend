@@ -1,11 +1,14 @@
 use axum::{extract::State, response::IntoResponse, Json};
+use chrono::Utc;
+use log::error;
 use serde_json::json;
 use sqlx::PgPool;
 
 use crate::apis::reviews::reviews_handler::fetch_review_by_id;
+use crate::apis::reviews::reviews_model::ReviewModel;
 use crate::apis::scoring::review_scoring::calculate_scores_for_reviews;
 use crate::apis::scoring::scoring_model::{
-    InsertProjectScoresModel, ProjectScoresModel, TestModel,
+    InsertProjectReviewScore, ProjectReviewScore, TestModel,
 };
 use crate::AppState;
 
@@ -84,7 +87,7 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
                         calculate_scores_for_reviews(&employee_review, &manager_review);
                     let _ = insert_review_score(
                         conn.clone(),
-                        InsertProjectScoresModel {
+                        InsertProjectReviewScore {
                             employee_review_id: &employee_review.id,
                             manager_review_id: &manager_review.id,
                             score: employee_score,
@@ -97,7 +100,7 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
 
                     let _ = insert_review_score(
                         conn.clone(),
-                        InsertProjectScoresModel {
+                        InsertProjectReviewScore {
                             employee_review_id: &employee_review.id,
                             manager_review_id: &manager_review.id,
                             score: manager_score,
@@ -124,10 +127,10 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
 
 async fn insert_review_score(
     conn: PgPool,
-    item: InsertProjectScoresModel<'_>,
-) -> Result<Vec<ProjectScoresModel>, sqlx::Error> {
+    item: InsertProjectReviewScore<'_>,
+) -> Result<Vec<ProjectReviewScore>, sqlx::Error> {
     let query_result = sqlx::query_as!(
-        ProjectScoresModel,
+        ProjectReviewScore,
         "INSERT INTO project_review_scores VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
         item.organization_id,
         item.user_id,
@@ -141,3 +144,92 @@ async fn insert_review_score(
 
     query_result
 }
+
+fn get_project_size_weight(project_size: &i32) -> f64 {
+    match project_size {
+        1 => EXISTENTIAL_WEIGHT,
+        2 => LARGE_WEIGHT,
+        3 => MEDIUM_WEIGHT,
+        4 => SMALL_WEIGHT,
+        _ => {
+            error!("Unexpected project size {}", project_size);
+            0.0
+        }
+    }
+}
+
+struct PerformanceData {
+    pub first_name: String,
+    pub last_name: String,
+    pub title: Option<String>,
+    pub score: f64,
+    pub replaceability_score: Option<f64>,
+    pub review_scores: Vec<ProjectReviewScore>,
+}
+
+fn calculate_employee_score(review_scores: &Vec<&ProjectReviewScore>) -> f64 {
+    let mut score_sum = 0.0;
+    let mut weight_sum = 0.0;
+
+    for rs in review_scores {
+        match rs.project_size {
+            1 => {
+                score_sum += rs.score * EXISTENTIAL_WEIGHT;
+                weight_sum += EXISTENTIAL_WEIGHT;
+            }
+            2 => {
+                score_sum += rs.score * LARGE_WEIGHT;
+                weight_sum += LARGE_WEIGHT;
+            }
+            3 => {
+                score_sum += rs.score * MEDIUM_WEIGHT;
+                weight_sum += MEDIUM_WEIGHT;
+            }
+            4 => {
+                score_sum += rs.score * SMALL_WEIGHT;
+                weight_sum += SMALL_WEIGHT;
+            }
+            _ => {
+                error!("Unexpected project size {}", rs.project_size);
+            }
+        }
+    }
+
+    (score_sum / weight_sum).round_two()
+}
+
+fn calculate_replaceability_score(reviews: &Vec<&ReviewModel>) -> f64 {
+    let mut project_reviews = reviews.clone();
+    project_reviews.sort_by(|a, b| b.submitted_at.cmp(&a.submitted_at));
+
+    let mut recent_count = 0;
+    let mut recent_weight = 0.0;
+    let mut recent_total = 0.0;
+    let mut total_weight = 0.0;
+    let mut total = 0.0;
+
+    for review in project_reviews.iter() {
+        let r_score_opt: Option<f64> = match review.responses.get("employeeSubstituteScore") {
+            Some(&serde_json::Value::Number(ref s)) => s.as_f64(),
+            _ => None,
+        };
+
+        r_score_opt.map(|r_score| {
+            let diff = Utc::now()
+                .signed_duration_since(review.submitted_at.unwrap_or_default().and_utc())
+                .num_days();
+            let days_in_a_year = 365;
+            let weight = get_project_size_weight(&review.project_size);
+            if diff < days_in_a_year && recent_count < 5 {
+                recent_count += 1;
+                recent_weight += weight;
+                recent_total += weight * r_score;
+            }
+
+            total_weight += weight;
+            total += weight * r_score;
+        });
+    }
+    (total / total_weight) + (recent_total / recent_weight)
+}
+

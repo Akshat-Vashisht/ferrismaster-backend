@@ -22,7 +22,7 @@ pub struct TestModel {
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct ProjectScoresModel {
+pub struct ProjectReviewScore {
     pub organization_id: String,
     pub user_id: String,
     pub employee_review_id: String,
@@ -33,7 +33,7 @@ pub struct ProjectScoresModel {
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct InsertProjectScoresModel<'a> {
+pub struct InsertProjectReviewScore<'a> {
     pub organization_id: &'a str,
     pub user_id: &'a str,
     pub employee_review_id: &'a str,
