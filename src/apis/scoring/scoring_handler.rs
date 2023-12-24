@@ -1,14 +1,16 @@
+use std::collections::HashMap;
+
 use axum::{extract::State, response::IntoResponse, Json};
 use chrono::Utc;
 use log::error;
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 
 use crate::apis::reviews::reviews_handler::fetch_review_by_id;
 use crate::apis::reviews::reviews_model::ReviewModel;
 use crate::apis::scoring::review_scoring::calculate_scores_for_reviews;
 use crate::apis::scoring::scoring_model::{
-    InsertProjectReviewScore, ProjectReviewScore, TestModel,
+    InsertEmployeeScore, InsertProjectReviewScore, ProjectReviewScore, TestModel,
 };
 use crate::AppState;
 
@@ -233,3 +235,181 @@ fn calculate_replaceability_score(reviews: &Vec<&ReviewModel>) -> f64 {
     (total / total_weight) + (recent_total / recent_weight)
 }
 
+pub async fn fetch_employee_review_scores(
+    conn: PgPool,
+) -> Result<Vec<(ProjectReviewScore, ReviewModel, ReviewModel)>, sqlx::Error> {
+    // TODO: Find a simplified way to perform this
+    let query_result = sqlx::query!(
+        "
+        SELECT prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
+               prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size,
+               prs.created_at AS prs_created_at,
+               er.id AS er_id, er.organization_id AS er_organization_id, er.submitted_by AS er_submitted_by,
+               er.project_name AS er_project_name, er.project_description AS er_project_description, er.project_size AS er_project_size,
+               er.status AS er_status, er.schema_id AS er_schema_id, er.responses AS er_responses, er.original_review_id AS er_original_review_id,
+               er.created_at AS er_created_at, er.submitted_at AS er_submitted_at,
+               mr.id AS mr_id, mr.organization_id AS mr_organization_id, mr.submitted_by AS mr_submitted_by,
+               mr.project_name AS mr_project_name, mr.project_description AS mr_project_description, mr.project_size AS mr_project_size,
+               mr.status AS mr_status, mr.schema_id AS mr_schema_id, mr.responses AS mr_responses, mr.original_review_id AS mr_original_review_id,
+               mr.created_at AS mr_created_at, mr.submitted_at AS mr_submitted_at
+        FROM project_review_scores prs
+        LEFT JOIN project_reviews er ON prs.employee_review_id = er.id
+        LEFT JOIN project_reviews mr ON prs.manager_review_id = mr.id
+        "
+    )
+    .fetch_all(&conn)
+    .await?;
+
+    let mut result = Vec::new();
+
+    for record in query_result {
+        let prs = ProjectReviewScore {
+            organization_id: record.prs_organization_id.unwrap_or_default(),
+            user_id: record.prs_user_id.unwrap_or_default(),
+            employee_review_id: record.prs_employee_review_id.unwrap_or_default(),
+            manager_review_id: record.prs_manager_review_id.unwrap_or_default(),
+            score: record.prs_score.unwrap_or_default(),
+            project_size: record.prs_project_size.unwrap_or_default(),
+            created_at: record.prs_created_at.unwrap_or_default(),
+        };
+
+        let er = ReviewModel {
+            id: record.er_id,
+            organization_id: record.er_organization_id,
+            submitted_by: record.er_submitted_by,
+            project_name: record.er_project_name,
+            project_description: record.er_project_description,
+            project_size: record.er_project_size,
+            status: record.er_status,
+            schema_id: record.er_schema_id,
+            responses: record.er_responses,
+            original_review_id: record.er_original_review_id,
+            created_at: record.er_created_at,
+            submitted_at: record.er_submitted_at,
+        };
+
+        let mr = {
+            ReviewModel {
+                id: record.mr_id.unwrap_or_default(),
+                organization_id: record.mr_organization_id.unwrap_or_default(),
+                submitted_by: record.mr_submitted_by.unwrap_or_default(),
+                project_name: record.mr_project_name.unwrap_or_default(),
+                project_description: record.mr_project_description.unwrap_or_default(),
+                project_size: record.mr_project_size.unwrap_or_default(),
+                status: record.mr_status.unwrap_or_default(),
+                schema_id: record.mr_schema_id.unwrap_or_default(),
+                responses: record.mr_responses.unwrap_or_default(),
+                original_review_id: record.mr_original_review_id,
+                created_at: record.mr_created_at.unwrap_or_default(),
+                submitted_at: record.mr_submitted_at,
+            }
+        };
+
+        result.push((prs, er, mr));
+    }
+
+    Ok(result)
+}
+
+pub async fn update_employee_scores(State(state): State<AppState>) -> impl IntoResponse {
+    let conn = state.db_pool;
+
+    let employee_review_scores = fetch_employee_review_scores(conn.clone()).await;
+
+    match employee_review_scores {
+        Ok(review_scores_all_employees) => {
+            let mut scores_by_employee = HashMap::<String, Vec<&ProjectReviewScore>>::new();
+            let mut reviews_by_employee = HashMap::<String, Vec<&ReviewModel>>::new();
+            for (review_score, review_opt, manager_review_opt) in review_scores_all_employees.iter()
+            {
+                let review = review_opt;
+                let manager_review = manager_review_opt;
+                if scores_by_employee.contains_key(&(review.submitted_by)) {
+                    scores_by_employee
+                        .get_mut(&(review.submitted_by))
+                        .unwrap()
+                        .push(review_score);
+                } else {
+                    scores_by_employee.insert(review.submitted_by.clone(), vec![review_score]);
+                }
+                if reviews_by_employee.contains_key(&(review.submitted_by)) {
+                    reviews_by_employee
+                        .get_mut(&(review.submitted_by))
+                        .unwrap()
+                        .push(manager_review);
+                } else {
+                    reviews_by_employee.insert(review.submitted_by.clone(), vec![manager_review]);
+                }
+            }
+
+            let mut scores_to_insert: Vec<InsertEmployeeScore> = vec![];
+
+            for (employee_id, review_scores) in scores_by_employee.iter() {
+                let score = calculate_employee_score(review_scores);
+                let replaceability_score =
+                    calculate_replaceability_score(reviews_by_employee.get(employee_id).unwrap());
+                scores_to_insert.push(InsertEmployeeScore {
+                    organization_id: review_scores[0].organization_id.clone(),
+                    employee_id: employee_id.clone(),
+                    score,
+                    replaceability_score,
+                });
+            }
+
+            let res = upsert_employee_scores(&conn, scores_to_insert).await;
+            match res {
+                Ok(inserted_scores) => Json(json!({"Status":"Success", "Data": inserted_scores})),
+                Err(e) => Json(json!({"Status": "Failed", "Description": e.to_string()})),
+            }
+        }
+        Err(e) => Json(json!({"Status":"Failed", "Description": e.to_string()})),
+    }
+}
+
+async fn upsert_employee_scores(
+    conn: &PgPool,
+    scores: Vec<InsertEmployeeScore>,
+) -> Result<Vec<InsertEmployeeScore>, sqlx::Error> {
+    let organization_id = scores
+        .iter()
+        .map(|score| score.organization_id.clone())
+        .collect::<Vec<String>>();
+
+    let employee_id = scores
+        .iter()
+        .map(|score| score.employee_id.clone())
+        .collect::<Vec<String>>();
+
+    let score = scores.iter().map(|score| score.score).collect::<Vec<f64>>();
+
+    let replaceability_score = scores
+        .iter()
+        .map(|score| score.replaceability_score)
+        .collect::<Vec<f64>>();
+
+    let all_res = sqlx::query(
+        "INSERT INTO employee_scores (organization_id, employee_id, score, replaceability_score)
+    SELECT * FROM UNNEST($1::text[], $2::text[], $3::float[], $4::float[])
+    ON CONFLICT ON CONSTRAINT employee_scores_pkey
+    DO UPDATE SET
+        score = EXCLUDED.score,
+        replaceability_score = EXCLUDED.replaceability_score,
+		updated_at = EXCLUDED.updated_at RETURNING *",
+    )
+    .bind(&organization_id)
+    .bind(&employee_id)
+    .bind(&score)
+    .bind(&replaceability_score);
+
+    let insert_employee_scores: Vec<InsertEmployeeScore> = all_res
+        .map(|row| InsertEmployeeScore {
+            organization_id: row.get("organization_id"),
+            employee_id: row.get("employee_id"),
+            score: row.get("score"),
+            replaceability_score: row.get("replaceability_score"),
+        })
+        .fetch_all(conn)
+        .await?;
+
+    Ok(insert_employee_scores)
+}
