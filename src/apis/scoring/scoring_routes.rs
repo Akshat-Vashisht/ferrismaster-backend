@@ -9,6 +9,7 @@ pub fn scoring_routes(state: &AppState) -> Router {
             post(scoring_handler::add_score_for_completed_reviews),
         )
         .route("/employee", post(scoring_handler::update_employee_scores))
-        // .route_layer(middleware::from_fn_with_state(state.clone(), auth))
+        .route("/summary", get(scoring_handler::get_performance_summary))
+        .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state.clone())
 }

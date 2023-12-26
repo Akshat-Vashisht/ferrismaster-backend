@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use axum::Extension;
 use axum::{extract::State, response::IntoResponse, Json};
 use chrono::Utc;
 use log::error;
@@ -10,9 +11,13 @@ use crate::apis::reviews::reviews_handler::fetch_review_by_id;
 use crate::apis::reviews::reviews_model::ReviewModel;
 use crate::apis::scoring::review_scoring::calculate_scores_for_reviews;
 use crate::apis::scoring::scoring_model::{
-    InsertEmployeeScore, InsertProjectReviewScore, ProjectReviewScore, TestModel,
+    EmployeeScore, InsertEmployeeScore, InsertProjectReviewScore, PerformanceSummary,
+    ProjectReviewScore, ProjectSizeReviewSummary, ReviewSummary, TestModel,
 };
+use crate::apis::user::user_model::User;
 use crate::AppState;
+
+use super::scoring_model::PerformanceUser;
 
 const EXISTENTIAL_WEIGHT: f64 = 20.0;
 const LARGE_WEIGHT: f64 = 10.0;
@@ -47,7 +52,7 @@ pub async fn get_unscored(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 async fn fetch_unscored_completed_reviews(conn: PgPool) -> Result<Vec<TestModel>, sqlx::Error> {
-    let query_result = sqlx::query_as!(
+    sqlx::query_as!(
         TestModel,
         "WITH completed_reviews AS (
             SELECT * 
@@ -61,9 +66,7 @@ async fn fetch_unscored_completed_reviews(conn: PgPool) -> Result<Vec<TestModel>
         WHERE prs.employee_review_id IS NULL;"
     )
     .fetch_all(&conn)
-    .await;
-
-    query_result
+    .await
 }
 
 pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> impl IntoResponse {
@@ -241,7 +244,8 @@ pub async fn fetch_employee_review_scores(
     // TODO: Find a simplified way to perform this
     let query_result = sqlx::query!(
         "
-        SELECT prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
+        SELECT 
+               prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
                prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size,
                prs.created_at AS prs_created_at,
                er.id AS er_id, er.organization_id AS er_organization_id, er.submitted_by AS er_submitted_by,
@@ -412,4 +416,173 @@ async fn upsert_employee_scores(
         .await?;
 
     Ok(insert_employee_scores)
+}
+
+// TODAY's work
+
+async fn fetch_summary_data(
+    conn: &PgPool,
+    organization_id: String,
+    user_id: String,
+) -> Result<Vec<(PerformanceUser, ProjectReviewScore, EmployeeScore)>, sqlx::Error> {
+    let query_result = sqlx::query!(
+        r"
+        SELECT
+            u.id AS user_id, u.first_name, u.last_name, u.email, u.organization_id AS u_organization_id,
+            u.role, u.title, u.manager_id, u.created_at AS u_created_at,
+            prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
+            prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size,
+            prs.created_at AS prs_created_at,
+            es.organization_id AS es_organization_id, es.employee_id AS es_employee_id, es.score AS es_score,
+            es.replaceability_score AS es_replaceability_score, es.updated_at AS es_updated_at, es.created_at AS es_created_at
+        FROM 
+            users u
+            LEFT JOIN project_review_scores prs ON u.id = prs.user_id AND prs.organization_id = u.organization_id
+            LEFT JOIN employee_scores es ON u.id = es.employee_id AND es.organization_id = u.organization_id
+        WHERE
+            u.organization_id = $1
+            AND u.manager_id = $2
+        "
+        ,
+        organization_id,
+        user_id,
+    )
+    .fetch_all(conn)
+    .await?;
+
+    let mut result = Vec::new();
+    for record in query_result {
+        let user = PerformanceUser {
+            id: record.user_id,
+            first_name: record.first_name,
+            last_name: record.last_name,
+            email: record.email,
+            organization_id: record.u_organization_id,
+            role: record.role,
+            title: record.title,
+            manager_id: record.manager_id,
+            created_at: record.u_created_at,
+        };
+
+        let prs = ProjectReviewScore {
+            organization_id: record.prs_organization_id,
+            user_id: record.prs_user_id,
+            employee_review_id: record.prs_employee_review_id,
+            manager_review_id: record.prs_manager_review_id,
+            score: record.prs_score,
+            project_size: record.prs_project_size,
+            created_at: record.prs_created_at,
+        };
+
+        let es = EmployeeScore {
+            organization_id: record.es_organization_id,
+            employee_id: record.es_employee_id,
+            score: record.es_score,
+            replaceability_score: record.es_replaceability_score,
+            updated_at: record.es_updated_at,
+            created_at: record.es_created_at,
+        };
+
+        result.push((user, prs, es));
+    }
+
+    Ok(result)
+}
+
+pub async fn get_performance_summary(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let organization_id = user.organization_id;
+    let user_id = user.id;
+
+    let result = fetch_summary_data(&conn, organization_id, user_id.clone()).await;
+
+    match result {
+        Ok(data) => {
+            let all_review_scores: Vec<ProjectReviewScore> = vec![];
+            if data.len() < 1 {
+                return Json(
+                    json!({"Status":"Failed", "Description": format!("Got no reviews scores back for the user {}", &user_id)}),
+                );
+            }
+            let (user, _, es) = &data[0];
+            let mut performance_data = PerformanceData {
+                first_name: user.first_name.clone(),
+                last_name: user.last_name.clone(),
+                title: user.title.clone(),
+                score: es.score,
+                replaceability_score: es.replaceability_score,
+                review_scores: all_review_scores,
+            };
+
+            for (_, review_score, _) in data.iter() {
+                performance_data.review_scores.push(review_score.clone());
+            }
+
+            let review_summaries = calculate_summary(&performance_data.review_scores);
+            let performance_summary = PerformanceSummary {
+                user_id: user.id.clone(),
+                first_name: performance_data.first_name,
+                last_name: performance_data.last_name,
+                title: performance_data.title,
+                employee_score: performance_data.score,
+                replaceability_score: performance_data.replaceability_score,
+                review_summaries,
+            };
+            Json(json!({"Status":"Success", "Data": performance_summary}))
+        }
+        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+    }
+}
+
+fn calculate_summary(review_scores: &Vec<ProjectReviewScore>) -> Vec<ProjectSizeReviewSummary> {
+    let mut all_weighted_total = 0.0;
+
+    let mut scores_by_size = HashMap::<i32, Vec<ProjectReviewScore>>::new();
+
+    for rs in review_scores.iter() {
+        all_weighted_total += rs.score * get_project_size_weight(&rs.project_size);
+        if scores_by_size.contains_key(&rs.project_size) {
+            scores_by_size
+                .get_mut(&rs.project_size)
+                .unwrap()
+                .push(rs.clone())
+        } else {
+            scores_by_size.insert(rs.project_size, vec![rs.clone()]);
+        }
+    }
+    let size_review_summaries: Vec<ProjectSizeReviewSummary> = scores_by_size
+        .iter()
+        .map(|(size, rs)| {
+            let mut review_scores = rs.clone();
+            review_scores.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+            let mut size_total = 0.0;
+            let review_summaries: Vec<ReviewSummary> = review_scores
+                .iter()
+                .map(|review_score| {
+                    let weighted_score = review_score.score * get_project_size_weight(size);
+                    size_total += weighted_score;
+                    ReviewSummary {
+                        review_id: review_score.employee_review_id.clone(),
+                        employee_score_impact: (weighted_score / all_weighted_total).round_two(),
+                        score: (review_score.score).round_two(),
+                        submitted_at: review_score.created_at,
+                    }
+                })
+                .collect();
+
+            ProjectSizeReviewSummary {
+                project_size: *size,
+                average_score: (size_total
+                    / (review_scores.len() as f64)
+                    / get_project_size_weight(size))
+                .round_two(),
+                employee_score_impact: (size_total / all_weighted_total).round_two(),
+                recent_reviews: review_summaries,
+            }
+        })
+        .collect();
+    size_review_summaries
 }

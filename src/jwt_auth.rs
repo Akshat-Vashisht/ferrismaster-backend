@@ -69,13 +69,17 @@ pub async fn auth<B>(
     })?
     .claims;
 
-    let user_id = uuid::Uuid::parse_str(&claims.sub).map_err(|_| {
-        let json_error = ErrorResponse {
-            status: "Failed",
-            description: "Invalid token".to_string(),
-        };
-        (StatusCode::UNAUTHORIZED, Json(json_error))
-    })?;
+    // UNCOMMENT IF YOU WANT TO USE UUID
+    // let user_id = uuid::Uuid::parse_str(&claims.sub).map_err(|_| {
+    //     let json_error = ErrorResponse {
+    //         status: "Failed",
+    //         description: "Invalid token".to_string(),
+    //     };
+    //     (StatusCode::UNAUTHORIZED, Json(json_error))
+    // })?;
+
+    // Otherwise use this
+    let user_id = claims.sub;
 
     let conn = state.db_pool;
     let user = sqlx::query_as!(
