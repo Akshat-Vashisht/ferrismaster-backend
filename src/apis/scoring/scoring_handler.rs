@@ -441,7 +441,7 @@ async fn fetch_summary_data(
             LEFT JOIN employee_scores es ON u.id = es.employee_id AND es.organization_id = u.organization_id
         WHERE
             u.organization_id = $1
-            AND u.manager_id = $2
+            AND u.id = $2
         "
         ,
         organization_id,
@@ -585,4 +585,140 @@ fn calculate_summary(review_scores: &Vec<ProjectReviewScore>) -> Vec<ProjectSize
         })
         .collect();
     size_review_summaries
+}
+
+async fn fetch_direct_report_summary_data(
+    conn: &PgPool,
+    organization_id: String,
+    user_id: String,
+) -> Result<Vec<(PerformanceUser, ProjectReviewScore, EmployeeScore)>, sqlx::Error> {
+    let query_result = sqlx::query!(
+        r"
+        SELECT
+            u.id AS user_id, u.first_name, u.last_name, u.email, u.organization_id AS u_organization_id,
+            u.role, u.title, u.manager_id, u.created_at AS u_created_at,
+            prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
+            prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size,
+            prs.created_at AS prs_created_at,
+            es.organization_id AS es_organization_id, es.employee_id AS es_employee_id, es.score AS es_score,
+            es.replaceability_score AS es_replaceability_score, es.updated_at AS es_updated_at, es.created_at AS es_created_at
+        FROM 
+            users u
+            LEFT JOIN project_review_scores prs ON u.id = prs.user_id AND prs.organization_id = u.organization_id
+            LEFT JOIN employee_scores es ON u.id = es.employee_id AND es.organization_id = u.organization_id
+        WHERE
+            u.organization_id = $1
+            AND u.manager_id = $2
+        "
+        ,
+        organization_id,
+        user_id,
+    )
+    .fetch_all(conn)
+    .await?;
+
+    let mut result = Vec::new();
+    for record in query_result {
+        let user = PerformanceUser {
+            id: record.user_id,
+            first_name: record.first_name,
+            last_name: record.last_name,
+            email: record.email,
+            organization_id: record.u_organization_id,
+            role: record.role,
+            title: record.title,
+            manager_id: record.manager_id,
+            created_at: record.u_created_at,
+        };
+
+        let prs = ProjectReviewScore {
+            organization_id: record.prs_organization_id,
+            user_id: record.prs_user_id,
+            employee_review_id: record.prs_employee_review_id,
+            manager_review_id: record.prs_manager_review_id,
+            score: record.prs_score,
+            project_size: record.prs_project_size,
+            created_at: record.prs_created_at,
+        };
+
+        let es = EmployeeScore {
+            organization_id: record.es_organization_id,
+            employee_id: record.es_employee_id,
+            score: record.es_score,
+            replaceability_score: record.es_replaceability_score,
+            updated_at: record.es_updated_at,
+            created_at: record.es_created_at,
+        };
+
+        result.push((user, prs, es));
+    }
+
+    Ok(result)
+}
+
+pub async fn get_direct_report_summary(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let organization_id = user.organization_id;
+    let user_id = user.id;
+
+    let result = fetch_direct_report_summary_data(&conn, organization_id, user_id).await;
+
+    match result {
+        Ok(performance_data) => {
+            let mut scores_by_employee = HashMap::<String, PerformanceData>::new();
+
+            // Group together reviews by user.
+            for (user, review_scores_opt, employee_score_opt) in performance_data.iter() {
+                // If the employee score is none then that means either there are no review scores or
+                // the employee score has not been updated yet. Either way we should just skip
+                // if employee_score_opt.is_none() {
+                //     continue;
+                // }
+
+                if scores_by_employee.contains_key(&user.id) {
+                    scores_by_employee
+                        .get_mut(&user.id)
+                        .unwrap()
+                        .review_scores
+                        .push(review_scores_opt.clone());
+                } else {
+                    scores_by_employee.insert(
+                        user.id.clone(),
+                        PerformanceData {
+                            first_name: user.first_name.clone(),
+                            last_name: user.last_name.clone(),
+                            title: user.title.clone(),
+                            score: employee_score_opt.score,
+                            replaceability_score: employee_score_opt.replaceability_score,
+                            review_scores: vec![review_scores_opt.clone()],
+                        },
+                    );
+                }
+            }
+
+            let performance_summaries: Vec<PerformanceSummary> = scores_by_employee
+                .iter()
+                .map(|(user_id, performance_data)| {
+                    let review_summaries = calculate_summary(&performance_data.review_scores);
+                    return PerformanceSummary {
+                        user_id: user_id.clone(),
+                        first_name: performance_data.first_name.clone(),
+                        last_name: performance_data.last_name.clone(),
+                        title: performance_data.title.clone(),
+                        employee_score: performance_data.score,
+                        replaceability_score: performance_data.replaceability_score,
+                        review_summaries,
+                    };
+                })
+                .collect();
+
+            Json(json!({"Status":"Success", "Description": performance_summaries}))
+        }
+        Err(e) => {
+            Json(json!({"Status":"Failed", "Description":"Error getting direct report summary"}))
+        }
+    }
 }

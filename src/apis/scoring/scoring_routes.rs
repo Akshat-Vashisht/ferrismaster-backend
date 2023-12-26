@@ -10,6 +10,10 @@ pub fn scoring_routes(state: &AppState) -> Router {
         )
         .route("/employee", post(scoring_handler::update_employee_scores))
         .route("/summary", get(scoring_handler::get_performance_summary))
+        .route(
+            "/summary/reports",
+            get(scoring_handler::get_direct_report_summary),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state.clone())
 }
