@@ -18,11 +18,11 @@ pub async fn reviews_add(
     Extension(user): Extension<User>,
     Json(body): Json<CreateReviewRequestModel>,
 ) -> impl IntoResponse {
-    let conn = state.db_pool;
-    let created_at = &Utc::now().naive_utc();
+    let conn: Pool<Postgres> = state.db_pool;
+    let submitted_at = &Utc::now().naive_utc();
     let query_result = sqlx::query_as!(
         ReviewModel,
-        "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses, created_at) VALUES ($1,$2,$3,$4,$5,$6, $7, $8, $9, $10) RETURNING *",
+        "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses, submitted_at) VALUES ($1,$2,$3,$4,$5,$6, $7, $8, $9, $10) RETURNING *",
         body.id,
         user.organization_id,
         user.id,
@@ -32,7 +32,7 @@ pub async fn reviews_add(
         "SUBMITTED",
         body.schema_id,
         body.responses,
-        created_at
+        submitted_at
     )
     .fetch_one(&conn)
     .await;
@@ -73,9 +73,11 @@ pub async fn add_manager_review_request(
     let query_result = sqlx::query_as!(
         ReviewModel,
         "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses , original_review_id, created_at ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
-        Uuid::new_v4().to_string(),
+        // Uuid::new_v4().to_string(),
+        // Change it to uuid if you want
+        body.id.to_string() + " manager",
         user.organization_id,
-        user.id,
+        user.manager_id,
         body.project_name,
         body.project_description,
         body.project_size,
