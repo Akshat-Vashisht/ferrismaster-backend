@@ -418,15 +418,13 @@ async fn upsert_employee_scores(
     Ok(insert_employee_scores)
 }
 
-// TODAY's work
-
 async fn fetch_summary_data(
     conn: &PgPool,
     organization_id: String,
     user_id: String,
 ) -> Result<Vec<(PerformanceUser, ProjectReviewScore, EmployeeScore)>, sqlx::Error> {
     let query_result = sqlx::query!(
-        r"
+        "
         SELECT
             u.id AS user_id, u.first_name, u.last_name, u.email, u.organization_id AS u_organization_id,
             u.role, u.title, u.manager_id, u.created_at AS u_created_at,
@@ -442,7 +440,9 @@ async fn fetch_summary_data(
         WHERE
             u.organization_id = $1
             AND u.id = $2
+            AND u.manager_id is not NULL
         "
+        // u.manager_id is a workaround to only have a person with a manager get the review
         ,
         organization_id,
         user_id,
@@ -451,6 +451,7 @@ async fn fetch_summary_data(
     .await?;
 
     let mut result = Vec::new();
+
     for record in query_result {
         let user = PerformanceUser {
             id: record.user_id,
@@ -485,7 +486,6 @@ async fn fetch_summary_data(
 
         result.push((user, prs, es));
     }
-
     Ok(result)
 }
 
@@ -664,10 +664,15 @@ pub async fn get_direct_report_summary(
     let organization_id = user.organization_id;
     let user_id = user.id;
 
-    let result = fetch_direct_report_summary_data(&conn, organization_id, user_id).await;
+    let result = fetch_direct_report_summary_data(&conn, organization_id, user_id.clone()).await;
 
     match result {
         Ok(performance_data) => {
+            if performance_data.len() < 1 {
+                return Json(
+                    json! ({"Status": "Faled", "Description": format!("No data found for the user {}", &user_id)}),
+                );
+            }
             let mut scores_by_employee = HashMap::<String, PerformanceData>::new();
 
             // Group together reviews by user.
@@ -717,8 +722,8 @@ pub async fn get_direct_report_summary(
 
             Json(json!({"Status":"Success", "Description": performance_summaries}))
         }
-        Err(e) => {
-            Json(json!({"Status":"Failed", "Description":"Error getting direct report summary"}))
-        }
+        Err(e) => Json(
+            json!({"Status":"Failed", "Description":format!("Error getting direct report summary: {}",e.to_string())}),
+        ),
     }
 }
