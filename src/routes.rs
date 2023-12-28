@@ -1,3 +1,4 @@
+use crate::apis::compensation::compensation_routes;
 use crate::apis::organization::organization_routes;
 use crate::apis::organization_goal::organization_goal_routes;
 use crate::apis::paybands::paybands_routes;
@@ -29,5 +30,9 @@ pub fn configure(state: AppState) -> Router {
         .nest("/apis/paybands", paybands_routes::paybands_routes(&state))
         .nest("/apis/reviews", reviews_routes::reviews_routes(&state))
         .nest("/apis/scoring", scoring_routes::scoring_routes(&state))
+        .nest(
+            "/apis/compensation",
+            compensation_routes::compensation_routes(&state),
+        )
     // .nest("/apis/projects", projects_routes::projects_routes(&state))
 }

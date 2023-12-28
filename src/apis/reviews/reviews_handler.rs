@@ -11,7 +11,6 @@ use axum::{
 use chrono::Utc;
 use serde_json::json;
 use sqlx::{PgPool, Pool, Postgres};
-use uuid::Uuid;
 
 pub async fn reviews_add(
     State(state): State<AppState>,

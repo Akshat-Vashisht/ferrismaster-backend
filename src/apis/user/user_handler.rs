@@ -9,6 +9,7 @@ use axum_extra::extract::cookie::{Cookie, SameSite};
 use jsonwebtoken::{encode, EncodingKey, Header};
 use rand_core::OsRng;
 use serde_json::json;
+use sqlx::PgPool;
 
 use crate::apis::user::user_model::{
     FilteredUser, LoginUserSchema, RegisterUserSchema, TokenClaims, User,
@@ -199,4 +200,19 @@ fn filter_user_record(user: &User) -> FilteredUser {
         first_name: user.first_name.to_owned(),
         last_name: user.last_name.to_owned(),
     }
+}
+
+pub async fn fetch_user_by_id(
+    conn: &PgPool,
+    organization_id: &str,
+    user_id: &str,
+) -> Result<User, sqlx::Error> {
+    sqlx::query_as!(
+        User,
+        "SELECT * FROM users WHERE id = $1 AND organization_id = $2",
+        user_id,
+        organization_id
+    )
+    .fetch_one(conn)
+    .await
 }

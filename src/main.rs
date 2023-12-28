@@ -5,6 +5,7 @@ use std::env;
 use std::net::SocketAddr;
 
 pub mod apis {
+    pub mod compensation;
     pub mod organization;
     pub mod organization_goal;
     pub mod paybands;
