@@ -148,3 +148,24 @@ async fn fetch_paybands_by_title(
     .fetch_all(conn)
     .await
 }
+
+pub async fn get_paybands(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let organization_id = user.organization_id;
+    let user_id = user.id;
+    let result = fetch_paybands_for_user(&conn, &organization_id, &user_id).await;
+    match result {
+        Ok(paybands) => {
+            if paybands.len() < 1 {
+                return Json(
+                    json!({"Status":"Failed","Description":"Paybands array returned empty"}),
+                );
+            }
+            Json(json!({"Status":"Success","Description":paybands}))
+        }
+        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+    }
+}
