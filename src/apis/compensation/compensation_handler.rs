@@ -1,3 +1,4 @@
+use axum::extract::Path;
 use axum::Extension;
 use axum::{extract::State, response::IntoResponse, Json};
 use log::error;
@@ -162,6 +163,27 @@ pub async fn get_paybands(
             if paybands.len() < 1 {
                 return Json(
                     json!({"Status":"Failed","Description":"Paybands array returned empty"}),
+                );
+            }
+            Json(json!({"Status":"Success","Description":paybands}))
+        }
+        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+    }
+}
+
+pub async fn get_paybands_by_title(
+    State(state): State<AppState>,
+    Path(title): Path<String>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let organization_id = user.id;
+    let result = fetch_paybands_by_title(&conn, &title, &organization_id).await;
+    match result {
+        Ok(paybands) => {
+            if paybands.len() < 1 {
+                return Json(
+                    json!({"Status":"Failed","Description":format!("No payband found for title {}", &title)}),
                 );
             }
             Json(json!({"Status":"Success","Description":paybands}))

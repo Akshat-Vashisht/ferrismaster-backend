@@ -12,6 +12,10 @@ pub fn compensation_routes(state: &AppState) -> Router {
             get(compensation_handler::get_compensation_by_user_id),
         )
         .route("/paybands", get(compensation_handler::get_paybands))
+        .route(
+            "/paybands/:title",
+            get(compensation_handler::get_paybands_by_title),
+        )
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state.clone())
 }
