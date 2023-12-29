@@ -33,3 +33,16 @@ pub struct CompensationResponse {
     pub created_at: chrono::NaiveDateTime,
     pub updated_at: chrono::NaiveDateTime,
 }
+
+#[derive(Serialize, Deserialize)]
+pub struct BudgetData {
+    pub email: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub manager_name: Option<String>,
+    pub base_pay: Option<f64>,
+    pub score: f64,
+    pub replaceability_score: Option<f64>,
+    pub target_commissions: Option<f64>,
+    pub variable_pay: Option<f64>,
+}
