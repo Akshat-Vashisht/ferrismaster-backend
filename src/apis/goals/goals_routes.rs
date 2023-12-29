@@ -1,11 +1,13 @@
-use crate::{apis::goals::goals_handler, AppState};
-use axum::{routing::get, Router};
+use crate::{apis::goals::goals_handler, jwt_auth::auth, AppState};
+use axum::{middleware, routing::get, Router};
 
 pub fn organization_goal_routes(state: &AppState) -> Router {
-    Router::new().route(
-        "/",
-        get(goals_handler::organization_goals_get)
-            .post(goals_handler::organization_goal_add)
-            .with_state(state.clone()),
-    )
+    Router::new()
+        .route(
+            "/",
+            get(goals_handler::get_goals).post(goals_handler::add_goal),
+        )
+        .route("/:goal_id", get(goals_handler::get_goal_by_id))
+        .route_layer(middleware::from_fn_with_state(state.clone(), auth))
+        .with_state(state.clone())
 }

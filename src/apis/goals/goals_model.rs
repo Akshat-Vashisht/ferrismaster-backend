@@ -2,7 +2,7 @@ use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
-pub struct OrganizationGoalModel {
+pub struct OrganizationGoal {
     pub id: String,
     pub name: String,
     pub description: String,
@@ -12,10 +12,14 @@ pub struct OrganizationGoalModel {
 }
 
 #[derive(Serialize, Deserialize)]
-pub struct CreateOrganizationGoalModel {
-    pub id: String,
+pub struct CreateGoalRequest {
     pub name: String,
     pub description: String,
-    pub status: i32,
-    pub organization_id: String,
+}
+pub struct InsertOrganizationGoal<'a> {
+    pub id: &'a str,
+    pub organization_id: &'a str,
+    pub name: &'a str,
+    pub description: &'a str,
+    pub status: &'a i32,
 }

@@ -1,61 +1,126 @@
+use axum::extract::Path;
+use axum::Extension;
 use axum::{extract::State, response::IntoResponse, Json};
 use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
 
-use crate::apis::goals::goals_model::{CreateOrganizationGoalModel, OrganizationGoalModel};
+use crate::apis::goals::goals_model::{
+    CreateGoalRequest, InsertOrganizationGoal, OrganizationGoal,
+};
+use crate::apis::user::user_model::User;
 use crate::AppState;
 
-pub async fn organization_goals_get(State(state): State<AppState>) -> impl IntoResponse {
-    let conn = state.db_pool;
-    let query_result = sqlx::query_as!(OrganizationGoalModel, "SELECT * FROM ORGANIZATION_GOALS")
-        .fetch_all(&conn)
-        .await;
-    if query_result.is_err() {
-        return Json(json!({
-            "Status": "Failed",
-            "Description": "Failed to get values from the database"
-        }));
-    }
-
-    let organization_goal = query_result.unwrap();
-    if organization_goal.is_empty() {
-        return Json(json!({
-            "Status": "Failed",
-            "Description": "No data found in database",
-        }));
-    }
-    Json(json!(organization_goal))
-}
-
-pub async fn organization_goal_add(
+pub async fn get_goals(
     State(state): State<AppState>,
-    Json(body): Json<CreateOrganizationGoalModel>,
+    Extension(user): Extension<User>,
 ) -> impl IntoResponse {
     let conn = state.db_pool;
-    let query_result = sqlx::query_as!(
-        OrganizationGoalModel,
-        "INSERT INTO organization_goals VALUES ($1,$2,$3,$4,$5) RETURNING *",
-        body.id,
-        body.organization_id,
-        body.name,
-        body.description,
-        body.status,
-    )
-    .fetch_one(&conn)
-    .await;
+    let organization_id = user.organization_id;
+    let query_result = fetch_goals(&conn, organization_id).await;
 
     match query_result {
-        Ok(organization_goal) => Json(json!({"Status":"Success","Data":organization_goal})),
-        Err(e) => {
-            if e.to_string()
-                .contains("duplicate key value violates unique constraint")
-            {
-                let goal_id = body.id.to_string().replace("\"", "");
-                return Json(json!({
-                    "Status": "Failed",
-                    "Description": format!("Goal with goal_id {} already exists", goal_id)
-                }));
+        Ok(goals) => {
+            if goals.is_empty() {
+                return Json(
+                    json!({"Status": "Failed","Description": "No data found in database",
+                    }),
+                );
             }
-            Json(json!({"Status": "Failed","Description": format!("{:?}", e)}))
+            Json(json!({"Status":"Success","Description":goals}))
         }
+        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
     }
+}
+
+pub async fn add_goal(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Json(body): Json<CreateGoalRequest>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let organization_id = &user.organization_id;
+    let id = &Uuid::new_v4().to_string();
+    let insert_goal_req = InsertOrganizationGoal {
+        id,
+        organization_id,
+        name: &body.name,
+        description: &body.description,
+        status: &1,
+    };
+
+    let result = insert_goal(&conn, insert_goal_req).await;
+
+    match result {
+        Ok(organization_goal) => Json(json!({"Status":"Success","Data":organization_goal})),
+        Err(e) => Json(json!({"Status": "Failed","Description": e.to_string()})),
+    }
+}
+
+pub async fn get_goal_by_id(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path(goal_id): Path<String>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let organization_id = user.organization_id;
+    let query_result = fetch_goal_by_id(&conn, organization_id, goal_id).await;
+
+    match query_result {
+        Ok(goals) => {
+            if goals.is_empty() {
+                return Json(
+                    json!({"Status": "Failed","Description": "No data found in database",
+                    }),
+                );
+            }
+            Json(json!({"Status":"Success","Description":goals}))
+        }
+        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+    }
+}
+
+pub async fn insert_goal(
+    conn: &PgPool,
+    item: InsertOrganizationGoal<'_>,
+) -> Result<OrganizationGoal, sqlx::Error> {
+    sqlx::query_as!(
+        OrganizationGoal,
+        "INSERT INTO organization_goals VALUES ($1,$2,$3,$4,$5) RETURNING *",
+        item.id,
+        item.organization_id,
+        item.name,
+        item.description,
+        item.status,
+    )
+    .fetch_one(conn)
+    .await
+}
+
+pub async fn fetch_goals(
+    conn: &PgPool,
+    organization_id: String,
+) -> Result<Vec<OrganizationGoal>, sqlx::Error> {
+    sqlx::query_as!(
+        OrganizationGoal,
+        "SELECT * FROM organization_goals WHERE organization_id = $1",
+        organization_id
+    )
+    .fetch_all(conn)
+    .await
+}
+
+pub async fn fetch_goal_by_id(
+    conn: &PgPool,
+    organization_id: String,
+    goal_id: String,
+) -> Result<Vec<OrganizationGoal>, sqlx::Error> {
+    sqlx::query_as!(
+        OrganizationGoal,
+        "SELECT * FROM organization_goals WHERE organization_id = $1 AND id = $2",
+        organization_id,
+        goal_id
+    )
+    .fetch_all(conn)
+    .await
 }
