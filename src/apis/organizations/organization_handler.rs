@@ -1,4 +1,4 @@
-use crate::apis::organization::organization_model::{
+use crate::apis::organizations::organization_model::{
     CreateOrganizationDetailsModel, OrganizationDetailsModel,
 };
 use crate::AppState;

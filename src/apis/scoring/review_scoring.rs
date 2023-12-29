@@ -46,6 +46,7 @@ pub fn calculate_scores_for_reviews(
     (employee_score, manager_score)
 }
 
+#[allow(dead_code)]
 fn get_string_field(value: &serde_json::Value, k: &str) -> String {
     match value.get(k) {
         Some(&serde_json::Value::String(ref s)) => {

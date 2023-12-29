@@ -1,4 +1,4 @@
-use crate::{apis::organization::organization_handler, AppState};
+use crate::{apis::organizations::organization_handler, AppState};
 use axum::routing::{get, Router};
 
 pub fn organization_routes(state: &AppState) -> Router {

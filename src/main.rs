@@ -6,13 +6,9 @@ use std::net::SocketAddr;
 
 pub mod apis {
     pub mod compensation;
-    pub mod organization;
-    pub mod organization_goal;
-    pub mod paybands;
-    pub mod positions;
-    pub mod projects;
+    pub mod goals;
+    pub mod organizations;
     pub mod reviews;
-    pub mod roles;
     pub mod scoring;
     pub mod user;
 }

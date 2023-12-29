@@ -1,9 +1,7 @@
 use axum::{extract::State, response::IntoResponse, Json};
 use serde_json::json;
 
-use crate::apis::organization_goal::organization_goal_model::{
-    CreateOrganizationGoalModel, OrganizationGoalModel,
-};
+use crate::apis::goals::goals_model::{CreateOrganizationGoalModel, OrganizationGoalModel};
 use crate::AppState;
 
 pub async fn organization_goals_get(State(state): State<AppState>) -> impl IntoResponse {
