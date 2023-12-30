@@ -180,7 +180,7 @@ pub async fn get_paybands_by_title(
     Extension(user): Extension<User>,
 ) -> impl IntoResponse {
     let conn = state.db_pool;
-    let organization_id = user.id;
+    let organization_id = user.organization_id;
     let result = fetch_paybands_by_title(&conn, &title, &organization_id).await;
     match result {
         Ok(paybands) => {
