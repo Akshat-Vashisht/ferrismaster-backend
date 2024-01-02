@@ -29,7 +29,7 @@ pub async fn get_goals(
                     })),
                 ));
             }
-            Ok(Json(json!({"Status":"Success","Description":goals})))
+            Ok(Json(json!({"Data":goals})))
         }
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -83,7 +83,7 @@ pub async fn get_goal_by_id(
                     })),
                 ));
             }
-            Ok(Json(json!({"Status":"Success","Description":goals})))
+            Ok(Json(json!({"Data":goals})))
         }
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,

@@ -31,20 +31,18 @@ pub async fn register_user_handler(
             .fetch_one(&conn)
             .await
             .map_err(|e| {
-                let error_response = serde_json::json!({
-                    "Status": "Failed",
-                    "Description": format!("Database error: {}", e),
-                });
-                (StatusCode::INTERNAL_SERVER_ERROR, Json(error_response))
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({"Description": format!("Database error: {}", e)})),
+                )
             })?;
 
     if let Some(exists) = user_exists {
         if exists {
-            let error_response = serde_json::json!({
-                "Status": "Failed",
-                "Description": "User with that email already exists",
-            });
-            return Err((StatusCode::CONFLICT, Json(error_response)));
+            return Err((
+                StatusCode::CONFLICT,
+                Json(json!({"Description": "User with that email already exists"})),
+            ));
         }
     }
 
@@ -52,11 +50,10 @@ pub async fn register_user_handler(
     let hashed_password = Argon2::default()
         .hash_password(body.password.as_bytes(), &salt)
         .map_err(|e| {
-            let error_response = serde_json::json!({
-                "Status": "Failed",
-                "Description": format!("Error while hashing password: {}", e),
-            });
-            (StatusCode::INTERNAL_SERVER_ERROR, Json(error_response))
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "Description": format!("Error while hashing password: {}", e)})),
+            )
         })
         .map(|hash| hash.to_string())?;
 
@@ -76,18 +73,12 @@ pub async fn register_user_handler(
     .fetch_one(&conn)
     .await
     .map_err(|e| {
-        let error_response = serde_json::json!({
-            "Status": "Failed",
-            "Description": format!("Database error: {}", e),
-        });
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(error_response))
+        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"Description": format!("Database error: {}", e)})))
     })?;
 
-    let user_response = serde_json::json!({"Status": "Success","Data": serde_json::json!({
-        "User": filter_user_record(&user)
-    })});
-
-    Ok(Json(user_response))
+    Ok(Json(json!({
+        "Data": filter_user_record(&user)
+    })))
 }
 
 pub async fn login_user_handler(
@@ -103,14 +94,14 @@ pub async fn login_user_handler(
     .fetch_optional(&conn)
     .await
     .map_err(|e| {
-        let error_response = serde_json::json!({
+        let error_response = json!({
             "Status": "Error",
             "Description": format!("Database error: {}", e),
         });
         (StatusCode::INTERNAL_SERVER_ERROR, Json(error_response))
     })?
     .ok_or_else(|| {
-        let error_response = serde_json::json!({
+        let error_response = json!({
             "Status": "Failed",
             "Description": "Invalid email or password",
         });
@@ -125,7 +116,7 @@ pub async fn login_user_handler(
     };
 
     if !is_valid {
-        let error_response = serde_json::json!({
+        let error_response = json!({
             "Status": "Failed",
             "Description": "Invalid email or password"
         });
@@ -183,9 +174,9 @@ pub async fn logout_handler() -> Result<impl IntoResponse, (StatusCode, Json<ser
 pub async fn get_me_handler(
     Extension(user): Extension<User>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-    let json_response = serde_json::json!({
+    let json_response = json!({
         "Status":  "Success",
-        "Data": serde_json::json!({
+        "Data":json!({
             "User": filter_user_record(&user)
         })
     });
