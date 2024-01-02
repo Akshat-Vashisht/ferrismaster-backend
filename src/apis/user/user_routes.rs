@@ -15,10 +15,5 @@ pub fn user_routes(state: &AppState) -> Router {
             get(user_handler::logout_handler)
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
-        .route(
-            "/",
-            get(user_handler::get_me_handler)
-                .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
-        )
         .with_state(state.clone())
 }

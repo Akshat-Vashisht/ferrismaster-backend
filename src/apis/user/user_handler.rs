@@ -3,7 +3,7 @@ use axum::{
     extract::State,
     http::{header, Response, StatusCode},
     response::IntoResponse,
-    Extension, Json,
+    Json,
 };
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use jsonwebtoken::{encode, EncodingKey, Header};
@@ -57,10 +57,11 @@ pub async fn register_user_handler(
         })
         .map(|hash| hash.to_string())?;
 
+    let uuid = uuid::Uuid::new_v4().to_string();
     let user = sqlx::query_as!(
         User,
         "INSERT INTO users (id, first_name, last_name, email, password, role, title, manager_id, organization_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
-        body.id,
+        uuid,
         body.first_name,
         body.last_name,
         body.email.to_ascii_lowercase(),
@@ -166,14 +167,6 @@ pub async fn logout_handler() -> Result<impl IntoResponse, (StatusCode, Json<ser
         .headers_mut()
         .insert(header::SET_COOKIE, cookie.to_string().parse().unwrap());
     Ok(response)
-}
-
-pub async fn get_me_handler(
-    Extension(user): Extension<User>,
-) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-    Ok(Json(json!({
-        "User": filter_user_record(&user)
-    })))
 }
 
 fn filter_user_record(user: &User) -> FilteredUser {

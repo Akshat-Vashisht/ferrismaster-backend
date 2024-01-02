@@ -8,7 +8,7 @@ use axum::{
 
 use axum_extra::extract::cookie::CookieJar;
 use jsonwebtoken::{decode, DecodingKey, Validation};
-use serde::Serialize;
+use serde_json::json;
 
 use crate::apis::user::user_model::{TokenClaims, User};
 use crate::AppState;
@@ -16,18 +16,12 @@ use crate::AppState;
 use dotenv::dotenv;
 use std::env;
 
-#[derive(Debug, Serialize)]
-pub struct ErrorResponse {
-    pub status: &'static str,
-    pub description: String,
-}
-
 pub async fn auth<B>(
     State(state): State<AppState>,
     cookie_jar: CookieJar,
     mut req: Request<B>,
     next: Next<B>,
-) -> Result<impl IntoResponse, (StatusCode, Json<ErrorResponse>)> {
+) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
     let token = cookie_jar
         .get("token")
         .map(|cookie| cookie.value().to_string())
@@ -39,21 +33,14 @@ pub async fn auth<B>(
                     auth_value
                         .strip_prefix("Bearer ")
                         .map(|auth_value| auth_value.to_owned())
-
-                    // if auth_value.starts_with("Bearer ") {
-                    //     Some(auth_value[7..].to_owned())
-                    // } else {
-                    //     None
-                    // }
                 })
         });
 
     let token = token.ok_or_else(|| {
-        let json_error = ErrorResponse {
-            status: "Failed",
-            description: "You are not logged in".to_string(),
-        };
-        (StatusCode::UNAUTHORIZED, Json(json_error))
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description": "You are not logged in"})),
+        )
     })?;
 
     dotenv().ok();
@@ -65,24 +52,12 @@ pub async fn auth<B>(
         &Validation::default(),
     )
     .map_err(|_| {
-        let json_error = ErrorResponse {
-            status: "Failed",
-            description: "Invalid token".to_string(),
-        };
-        (StatusCode::UNAUTHORIZED, Json(json_error))
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Invalid token"})),
+        )
     })?
     .claims;
-
-    // UNCOMMENT IF YOU WANT TO USE UUID
-    // let user_id = uuid::Uuid::parse_str(&claims.sub).map_err(|_| {
-    //     let json_error = ErrorResponse {
-    //         status: "Failed",
-    //         description: "Invalid token".to_string(),
-    //     };
-    //     (StatusCode::UNAUTHORIZED, Json(json_error))
-    // })?;
-
-    // Otherwise use
     let user_id = claims.sub;
 
     let conn = state.db_pool;
@@ -94,19 +69,17 @@ pub async fn auth<B>(
     .fetch_optional(&conn)
     .await
     .map_err(|e| {
-        let json_error = ErrorResponse {
-            status: "Failed",
-            description: format!("Error fetching user from database: {}", e),
-        };
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(json_error))
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":format!("Error fetching user from database: {}", e)})),
+        )
     })?;
 
     let user = user.ok_or_else(|| {
-        let json_error = ErrorResponse {
-            status: "Failed",
-            description: "The user belonging to this token no longer exists".to_string(),
-        };
-        (StatusCode::UNAUTHORIZED, Json(json_error))
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"The user belonging to this token no longer exists"})),
+        )
     })?;
     req.extensions_mut().insert(user);
     Ok(next.run(req).await)
