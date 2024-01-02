@@ -1,4 +1,5 @@
 use axum::extract::Path;
+use axum::http::StatusCode;
 use axum::Extension;
 use axum::{extract::State, response::IntoResponse, Json};
 use serde_json::json;
@@ -14,7 +15,7 @@ use crate::AppState;
 pub async fn get_goals(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
     let conn = state.db_pool;
     let organization_id = user.organization_id;
     let query_result = fetch_goals(&conn, organization_id).await;
@@ -22,14 +23,18 @@ pub async fn get_goals(
     match query_result {
         Ok(goals) => {
             if goals.is_empty() {
-                return Json(
-                    json!({"Status": "Failed","Description": "No data found in database",
-                    }),
-                );
+                return Err((
+                    StatusCode::NOT_FOUND,
+                    Json(json!({"Description": "No data found in database",
+                    })),
+                ));
             }
-            Json(json!({"Status":"Success","Description":goals}))
+            Ok(Json(json!({"Status":"Success","Description":goals})))
         }
-        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
     }
 }
 
@@ -37,7 +42,7 @@ pub async fn add_goal(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
     Json(body): Json<CreateGoalRequest>,
-) -> impl IntoResponse {
+) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
     let conn = state.db_pool;
     let organization_id = &user.organization_id;
     let id = &Uuid::new_v4().to_string();
@@ -52,8 +57,11 @@ pub async fn add_goal(
     let result = insert_goal(&conn, insert_goal_req).await;
 
     match result {
-        Ok(organization_goal) => Json(json!({"Status":"Success","Data":organization_goal})),
-        Err(e) => Json(json!({"Status": "Failed","Description": e.to_string()})),
+        Ok(organization_goal) => Ok(Json(json!({"Data":organization_goal}))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            (Json(json!({"Description": e.to_string()}))),
+        )),
     }
 }
 
@@ -64,19 +72,23 @@ pub async fn get_goal_by_id(
 ) -> impl IntoResponse {
     let conn = state.db_pool;
     let organization_id = user.organization_id;
-    let query_result = fetch_goal_by_id(&conn, organization_id, goal_id).await;
+    let query_result = fetch_goal_by_id(&conn, organization_id, goal_id.clone()).await;
 
     match query_result {
         Ok(goals) => {
             if goals.is_empty() {
-                return Json(
-                    json!({"Status": "Failed","Description": "No data found in database",
-                    }),
-                );
+                return Err((
+                    StatusCode::NOT_FOUND,
+                    Json(json!({"Description": format!("No goal with id {}",goal_id),
+                    })),
+                ));
             }
-            Json(json!({"Status":"Success","Description":goals}))
+            Ok(Json(json!({"Status":"Success","Description":goals})))
         }
-        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Status":"Failed","Description":e.to_string()})),
+        )),
     }
 }
 
