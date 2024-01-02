@@ -94,18 +94,16 @@ pub async fn login_user_handler(
     .fetch_optional(&conn)
     .await
     .map_err(|e| {
-        let error_response = json!({
-            "Status": "Error",
-            "Description": format!("Database error: {}", e),
-        });
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(error_response))
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": format!("Database error: {}", e)})),
+        )
     })?
     .ok_or_else(|| {
-        let error_response = json!({
-            "Status": "Failed",
-            "Description": "Invalid email or password",
-        });
-        (StatusCode::BAD_REQUEST, Json(error_response))
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"Description": "Invalid email or password",})),
+        )
     })?;
 
     let is_valid = match PasswordHash::new(&user.password) {
@@ -116,11 +114,10 @@ pub async fn login_user_handler(
     };
 
     if !is_valid {
-        let error_response = json!({
-            "Status": "Failed",
-            "Description": "Invalid email or password"
-        });
-        return Err((StatusCode::BAD_REQUEST, Json(error_response)));
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({"Description": "Invalid email or password"})),
+        ));
     }
 
     let now = chrono::Utc::now();
@@ -149,7 +146,7 @@ pub async fn login_user_handler(
         .http_only(true)
         .finish();
 
-    let mut response = Response::new(json!({"Status": "Success", "Token": token}).to_string());
+    let mut response = Response::new(json!({"Token": token}).to_string());
     response
         .headers_mut()
         .insert(header::SET_COOKIE, cookie.to_string().parse().unwrap());
@@ -174,14 +171,9 @@ pub async fn logout_handler() -> Result<impl IntoResponse, (StatusCode, Json<ser
 pub async fn get_me_handler(
     Extension(user): Extension<User>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-    let json_response = json!({
-        "Status":  "Success",
-        "Data":json!({
-            "User": filter_user_record(&user)
-        })
-    });
-
-    Ok(Json(json_response))
+    Ok(Json(json!({
+        "User": filter_user_record(&user)
+    })))
 }
 
 fn filter_user_record(user: &User) -> FilteredUser {
