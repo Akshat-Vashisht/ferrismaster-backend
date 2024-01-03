@@ -87,7 +87,7 @@ pub async fn get_goal_by_id(
         }
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"Status":"Failed","Description":e.to_string()})),
+            Json(json!({"Description":e.to_string()})),
         )),
     }
 }

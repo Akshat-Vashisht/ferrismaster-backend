@@ -8,9 +8,9 @@ pub fn organization_routes(state: &AppState) -> Router {
             get(organization_handler::organization_get)
                 .post(organization_handler::organization_add),
         )
-        .route(
-            "/count",
-            get(organization_handler::get_total_organization_count)
-        )
+        // .route(
+        //     "/count",
+        //     get(organization_handler::get_total_organization_count),
+        // )
         .with_state(state.clone())
 }
