@@ -25,7 +25,7 @@ pub async fn get_compensation(
     let result = fetch_compensation_for_org(&conn, organization_id.clone()).await;
     match result {
         Ok(compensations) => {
-            if compensations.len() < 1 {
+            if compensations.is_empty() {
                 return Err((
                     StatusCode::NOT_FOUND,
                     Json(
@@ -33,9 +33,7 @@ pub async fn get_compensation(
                     ),
                 ));
             }
-            Ok(Json(
-                json!({"Description":compensations}),
-            ))
+            Ok(Json(json!({"Description":compensations})))
         }
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -178,7 +176,7 @@ pub async fn get_paybands(
     let result = fetch_paybands_for_user(&conn, &organization_id, &user_id).await;
     match result {
         Ok(paybands) => {
-            if paybands.len() < 1 {
+            if paybands.is_empty() {
                 return Err((
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(json!({"Description":"Paybands array returned empty"})),
@@ -203,7 +201,7 @@ pub async fn get_paybands_by_title(
     let result = fetch_paybands_by_title(&conn, &title, &organization_id).await;
     match result {
         Ok(paybands) => {
-            if paybands.len() < 1 {
+            if paybands.is_empty() {
                 return Err((
                     StatusCode::NOT_FOUND,
                     Json(json!({"Description":format!("No payband found for title {}", &title)})),

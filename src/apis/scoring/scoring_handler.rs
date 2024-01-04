@@ -122,7 +122,7 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
                     scores.push(manager_score);
                 }
             }
-            if scores.len() < 1 {
+            if scores.is_empty() {
                 return Err((
                     StatusCode::NOT_FOUND,
                     Json(
@@ -547,7 +547,7 @@ pub async fn get_performance_summary(
     match result {
         Ok(data) => {
             let all_review_scores: Vec<ProjectReviewScore> = vec![];
-            if data.len() < 1 {
+            if data.is_empty() {
                 return Err((
                     StatusCode::NOT_FOUND,
                     Json(
@@ -719,7 +719,7 @@ pub async fn get_direct_report_summary(
 
     match result {
         Ok(performance_data) => {
-            if performance_data.len() < 1 {
+            if performance_data.is_empty() {
                 return Err((
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(
