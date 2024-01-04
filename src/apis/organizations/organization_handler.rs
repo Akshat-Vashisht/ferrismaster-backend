@@ -10,7 +10,7 @@ use super::organization_model::CreateOrganizationRequest;
 
 pub async fn organization_get(
     State(state): State<AppState>,
-) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
+) -> impl IntoResponse {
     let conn = state.db_pool;
     let result = fetch_organizations(&conn).await;
 
@@ -35,7 +35,7 @@ pub async fn organization_get(
 pub async fn organization_add(
     State(state): State<AppState>,
     Json(body): Json<CreateOrganizationRequest>,
-) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
+) -> impl IntoResponse {
     let conn = state.db_pool;
     let organization_id = &Uuid::new_v4().to_string();
     let insert_organization_request = InsertOrganization {

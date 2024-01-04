@@ -15,7 +15,7 @@ use crate::AppState;
 pub async fn get_goals(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
-) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
+) -> impl IntoResponse {
     let conn = state.db_pool;
     let organization_id = user.organization_id;
     let query_result = fetch_goals(&conn, organization_id).await;
@@ -42,7 +42,7 @@ pub async fn add_goal(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
     Json(body): Json<CreateGoalRequest>,
-) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
+) -> impl IntoResponse {
     let conn = state.db_pool;
     let organization_id = &user.organization_id;
     let id = &Uuid::new_v4().to_string();

@@ -1,8 +1,9 @@
 use crate::apis::reviews::reviews_model::{
-    CreateReviewRequestModel, GetReviewsResponse, ManagerResponseModel, ReviewModel,
+    CreateReviewRequest, GetReviewsResponse, ManagerResponseModel, ProjectReview,
 };
 use crate::apis::user::user_model::User;
 use crate::AppState;
+use axum::http::StatusCode;
 use axum::{
     extract::{Path, State},
     response::IntoResponse,
@@ -11,18 +12,21 @@ use axum::{
 use chrono::Utc;
 use serde_json::json;
 use sqlx::{PgPool, Pool, Postgres};
+use uuid::Uuid;
 
 pub async fn reviews_add(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
-    Json(body): Json<CreateReviewRequestModel>,
+    Json(body): Json<CreateReviewRequest>,
 ) -> impl IntoResponse {
     let conn: Pool<Postgres> = state.db_pool;
     let submitted_at = &Utc::now().naive_utc();
+    let review_id = &Uuid::new_v4().to_string();
+
     let query_result = sqlx::query_as!(
-        ReviewModel,
+        ProjectReview,
         "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses, submitted_at) VALUES ($1,$2,$3,$4,$5,$6, $7, $8, $9, $10) RETURNING *",
-        body.id,
+        review_id,
         user.organization_id,
         user.id,
         body.project_name,
@@ -37,44 +41,36 @@ pub async fn reviews_add(
     .await;
     let manager_schema_id = get_manager_schema_id(&body.schema_id);
     let manager_review_request_result =
-        add_manager_review_request(&conn, user, &body, &manager_schema_id).await;
+        add_manager_review_request(&conn, user, &body, &manager_schema_id, &review_id).await;
     match query_result {
-        Ok(review) => Json(
-            json!({"Status":"Success", "User data":review , "Manager Data": manager_review_request_result}),
-        ),
-        Err(e) => {
-            if e.to_string()
-                .contains("duplicate key value violates unique constraint")
-            {
-                let review_id = body.id.to_string().replace("\"", "");
-                return Json(json!({
-                    "Status": "Failed",
-                    "Description": format!("Review with id {} already exists", review_id)
-                }));
-            }
-            Json(json!({"Status": "Failed","Description": format!("{:?}", e)}))
-        }
+        Ok(review) => Ok(Json(
+            json!({"User data":review , "Manager Data": manager_review_request_result}),
+        )),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": e.to_string()})),
+        )),
     }
 }
 
 pub async fn add_manager_review_request(
     conn: &PgPool,
     user: User,
-    body: &CreateReviewRequestModel,
+    body: &CreateReviewRequest,
     schema_id: &str,
+    orignal_review_id: &String,
 ) -> serde_json::Value {
     if user.manager_id == None {
         return json!({
-            "Status": "Failed",
             "Description": "No manager found for user"
         });
     }
+    let review_id = Uuid::new_v4().to_string();
+    let responses = json!({});
     let query_result = sqlx::query_as!(
-        ReviewModel,
-        "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses , original_review_id, created_at ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
-        // Uuid::new_v4().to_string(),
-        // Change it to uuid if you want
-        body.id.to_string() + " manager",
+        ProjectReview,
+        "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses , original_review_id ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",
+        review_id,
         user.organization_id,
         user.manager_id,
         body.project_name,
@@ -82,14 +78,13 @@ pub async fn add_manager_review_request(
         body.project_size,
         "REQUESTED",
         schema_id,
-        json!({}),
-        body.id,
-        &Utc::now().naive_utc()
+        responses,
+        orignal_review_id,
     ).fetch_one(conn)
     .await;
     match query_result {
         Ok(review) => json!(review),
-        Err(e) => json!({"Status": "Failed","Description": format!("{:?}", e)}),
+        Err(e) => json!({"Description": e.to_string()}),
     }
 }
 
@@ -100,28 +95,28 @@ pub async fn reviews_get(
     let conn = state.db_pool;
     let user_id = user.id;
     let query_result = sqlx::query_as!(
-        ReviewModel,
+        ProjectReview,
         "SELECT * FROM project_reviews WHERE submitted_by = $1",
         user_id
     )
     .fetch_all(&conn)
     .await;
     if query_result.is_err() {
-        return Json(json!({
-            "Status": "Failed",
-            "Description": "Failed to get values from the database"
-        }));
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": "Failed to get values from the database"})),
+        ));
     }
     let reviews = query_result.unwrap();
     if reviews.is_empty() {
-        return Json(json!({
-            "Status": "Failed",
-            "Description": "No reviews for that user",
-        }));
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({"Description": "No reviews for that user"})),
+        ));
     }
 
-    let mut requested_reviews: Vec<ReviewModel> = vec![];
-    let mut completed_reviews: Vec<ReviewModel> = vec![];
+    let mut requested_reviews: Vec<ProjectReview> = vec![];
+    let mut completed_reviews: Vec<ProjectReview> = vec![];
     for review in reviews.iter() {
         match review.status.as_str() {
             "SUBMITTED" => completed_reviews.push(review.clone()),
@@ -133,7 +128,7 @@ pub async fn reviews_get(
         completed_reviews,
         requested_reviews,
     };
-    Json(json!(reviews))
+    Ok(Json(json!(reviews)))
 }
 
 pub async fn reviews_get_by_id(
@@ -145,11 +140,17 @@ pub async fn reviews_get_by_id(
     let query_result = fetch_review_by_id(conn, id).await;
     let review = query_result.unwrap();
     if review.is_empty() {
-        Json(json!({"Status":"Failed","Description":"No review for that id"}))
+        Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({"Description":"No review for that id"})),
+        ))
     } else if review[0].submitted_by != user.id {
-        Json(json!({"Status":"Failed", "Description":"Only user that submitted review can view"}))
+        Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only user that submitted review can view"})),
+        ))
     } else {
-        Json(json!({"Status":"Success","Data":review}))
+        Ok(Json(json!({"Data":review})))
     }
 }
 
@@ -162,7 +163,7 @@ pub async fn reviews_add_manager_response(
     let conn = state.db_pool;
 
     let query_result = sqlx::query_as!(
-        ReviewModel,
+        ProjectReview,
         "SELECT * FROM project_reviews WHERE original_review_id = $1 and submitted_by = $2",
         id,
         user.id
@@ -171,15 +172,18 @@ pub async fn reviews_add_manager_response(
     .await;
 
     if query_result.is_err() {
-        return Json(json!({
-            "Status": "Failed",
-            "Description": format!("No original review with id: {} for user {}", id, user.id)
-        }));
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({
+                "Status": "Failed",
+                "Description": format!("No original review with id: {} for user {}", id, user.id)
+            })),
+        ));
     }
 
     let current_time = Utc::now().naive_utc();
     let query_result = sqlx::query_as!(
-        ReviewModel,
+        ProjectReview,
         "UPDATE project_reviews SET status = $1, responses = $2, submitted_at = $3 WHERE original_review_id = $4 RETURNING *",
         "SUBMITTED",
         body.responses,
@@ -190,12 +194,12 @@ pub async fn reviews_add_manager_response(
     .await;
 
     match query_result {
-        Ok(review) => Json(json!({"Status":"Success",
-                            "Updated Data":review})),
-        Err(e) => Json(json!({
-            "Status": "Failed",
-            "Description": format!("Failed to update: {e}")
-        })),
+        Ok(review) => Ok(Json(json!({
+                            "Updated Data":review}))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": e.to_string()})),
+        )),
     }
 }
 
@@ -211,9 +215,9 @@ fn get_manager_schema_id(direct_report_schema_id: &str) -> String {
 pub async fn fetch_review_by_id(
     conn: Pool<Postgres>,
     review_id: String,
-) -> Result<Vec<ReviewModel>, sqlx::Error> {
+) -> Result<Vec<ProjectReview>, sqlx::Error> {
     let query_result = sqlx::query_as!(
-        ReviewModel,
+        ProjectReview,
         "SELECT * FROM project_reviews WHERE id = $1",
         review_id
     )

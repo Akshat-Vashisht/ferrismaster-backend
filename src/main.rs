@@ -1,8 +1,8 @@
 use axum::{response::IntoResponse, routing::get, Json, Router};
 use dotenv::dotenv;
+use serde_json::json;
 use sqlx::PgPool;
 use std::env;
-use std::net::SocketAddr;
 
 pub mod apis {
     pub mod compensation;
@@ -23,12 +23,10 @@ use axum::http::{
 };
 
 async fn health_checker_handler() -> impl IntoResponse {
-    const MESSAGE: &str = "Production Code !!!";
-    let json_response = serde_json::json!({
+    Json(json!({
         "Status": "Success",
-        "Description": MESSAGE
-    });
-    Json(json_response)
+        "Description": "Production Code!!"
+    }))
 }
 
 #[derive(Clone, Debug)]
@@ -54,10 +52,9 @@ async fn main() {
         .merge(routes::configure(state))
         .layer(cors);
 
-    let address = SocketAddr::from(([127, 0, 0, 1], 8000));
-    println!("Listening on {}", address);
-    axum::Server::bind(&address)
-        .serve(app.into_make_service())
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:8000")
         .await
         .unwrap();
+    println!("Listening on {:?}", listener.local_addr().unwrap());
+    axum::serve(listener, app).await.unwrap();
 }

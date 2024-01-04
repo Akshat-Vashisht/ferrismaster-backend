@@ -1,4 +1,5 @@
 use axum::{
+    body::Body,
     extract::State,
     http::{header, Request, StatusCode},
     middleware::Next,
@@ -16,11 +17,11 @@ use crate::AppState;
 use dotenv::dotenv;
 use std::env;
 
-pub async fn auth<B>(
+pub async fn auth(
     State(state): State<AppState>,
     cookie_jar: CookieJar,
-    mut req: Request<B>,
-    next: Next<B>,
+    mut req: Request<Body>,
+    next: Next,
 ) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
     let token = cookie_jar
         .get("token")

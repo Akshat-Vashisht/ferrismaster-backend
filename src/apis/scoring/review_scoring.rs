@@ -1,9 +1,9 @@
-use crate::apis::reviews::reviews_model::ReviewModel;
+use crate::apis::reviews::reviews_model::ProjectReview;
 use crate::apis::scoring::scoring_model::TestModel;
 use log::error;
 
 pub fn calculate_scores_for_reviews(
-    employee_review: &ReviewModel,
+    employee_review: &ProjectReview,
     manager_review: &TestModel,
 ) -> (f64, f64) {
     // This function relies on the employee review and manager review having different schema_id's

@@ -22,7 +22,7 @@ use std::env;
 pub async fn register_user_handler(
     State(state): State<AppState>,
     Json(body): Json<RegisterUserSchema>,
-) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
+) -> impl IntoResponse {
     let conn = state.db_pool;
 
     let user_exists: Option<bool> =
@@ -85,7 +85,7 @@ pub async fn register_user_handler(
 pub async fn login_user_handler(
     State(state): State<AppState>,
     Json(body): Json<LoginUserSchema>,
-) -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
+) -> impl IntoResponse {
     let conn = state.db_pool;
     let user = sqlx::query_as!(
         User,
@@ -140,12 +140,11 @@ pub async fn login_user_handler(
     )
     .unwrap();
 
-    let cookie = Cookie::build("token", token.to_owned())
+    let cookie = Cookie::build(("token", token.to_owned()))
         .path("/")
         .max_age(time::Duration::hours(1))
         .same_site(SameSite::Lax)
-        .http_only(true)
-        .finish();
+        .http_only(true);
 
     let mut response = Response::new(json!({"Token": token}).to_string());
     response
@@ -154,19 +153,18 @@ pub async fn login_user_handler(
     Ok(response)
 }
 
-pub async fn logout_handler() -> Result<impl IntoResponse, (StatusCode, Json<serde_json::Value>)> {
-    let cookie = Cookie::build("token", "")
+pub async fn logout_handler() -> impl IntoResponse {
+    let cookie = Cookie::build(("token", ""))
         .path("/")
         .max_age(time::Duration::hours(-1))
         .same_site(SameSite::Lax)
-        .http_only(true)
-        .finish();
+        .http_only(true);
 
     let mut response = Response::new(json!({"Status": "Success"}).to_string());
     response
         .headers_mut()
         .insert(header::SET_COOKIE, cookie.to_string().parse().unwrap());
-    Ok(response)
+    response
 }
 
 fn filter_user_record(user: &User) -> FilteredUser {

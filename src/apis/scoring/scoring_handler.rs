@@ -8,7 +8,7 @@ use serde_json::json;
 use sqlx::{PgPool, Row};
 
 use crate::apis::reviews::reviews_handler::fetch_review_by_id;
-use crate::apis::reviews::reviews_model::ReviewModel;
+use crate::apis::reviews::reviews_model::ProjectReview;
 use crate::apis::scoring::review_scoring::calculate_scores_for_reviews;
 use crate::apis::scoring::scoring_model::{
     EmployeeScore, InsertEmployeeScore, InsertProjectReviewScore, PerformanceSummary,
@@ -203,7 +203,7 @@ fn calculate_employee_score(review_scores: &Vec<&ProjectReviewScore>) -> f64 {
     (score_sum / weight_sum).round_two()
 }
 
-fn calculate_replaceability_score(reviews: &Vec<&ReviewModel>) -> f64 {
+fn calculate_replaceability_score(reviews: &Vec<&ProjectReview>) -> f64 {
     let mut project_reviews = reviews.clone();
     project_reviews.sort_by(|a, b| b.submitted_at.cmp(&a.submitted_at));
 
@@ -240,7 +240,7 @@ fn calculate_replaceability_score(reviews: &Vec<&ReviewModel>) -> f64 {
 
 pub async fn fetch_employee_review_scores(
     conn: PgPool,
-) -> Result<Vec<(ProjectReviewScore, ReviewModel, ReviewModel)>, sqlx::Error> {
+) -> Result<Vec<(ProjectReviewScore, ProjectReview, ProjectReview)>, sqlx::Error> {
     // TODO: Find a simplified way to perform this
     let query_result = sqlx::query!(
         "
@@ -277,7 +277,7 @@ pub async fn fetch_employee_review_scores(
             created_at: record.prs_created_at.unwrap_or_default(),
         };
 
-        let er = ReviewModel {
+        let er = ProjectReview {
             id: record.er_id,
             organization_id: record.er_organization_id,
             submitted_by: record.er_submitted_by,
@@ -293,7 +293,7 @@ pub async fn fetch_employee_review_scores(
         };
 
         let mr = {
-            ReviewModel {
+            ProjectReview {
                 id: record.mr_id.unwrap_or_default(),
                 organization_id: record.mr_organization_id.unwrap_or_default(),
                 submitted_by: record.mr_submitted_by.unwrap_or_default(),
@@ -323,7 +323,7 @@ pub async fn update_employee_scores(State(state): State<AppState>) -> impl IntoR
     match employee_review_scores {
         Ok(review_scores_all_employees) => {
             let mut scores_by_employee = HashMap::<String, Vec<&ProjectReviewScore>>::new();
-            let mut reviews_by_employee = HashMap::<String, Vec<&ReviewModel>>::new();
+            let mut reviews_by_employee = HashMap::<String, Vec<&ProjectReview>>::new();
             for (review_score, review_opt, manager_review_opt) in review_scores_all_employees.iter()
             {
                 let review = review_opt;
