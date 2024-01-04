@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use axum::http::StatusCode;
 use axum::Extension;
 use axum::{extract::State, response::IntoResponse, Json};
 use chrono::Utc;
@@ -12,12 +13,10 @@ use crate::apis::reviews::reviews_model::ProjectReview;
 use crate::apis::scoring::review_scoring::calculate_scores_for_reviews;
 use crate::apis::scoring::scoring_model::{
     EmployeeScore, InsertEmployeeScore, InsertProjectReviewScore, PerformanceSummary,
-    ProjectReviewScore, ProjectSizeReviewSummary, ReviewSummary, TestModel,
+    PerformanceUser, ProjectReviewScore, ProjectSizeReviewSummary, ReviewSummary, TestModel,
 };
 use crate::apis::user::user_model::User;
 use crate::AppState;
-
-use super::scoring_model::PerformanceUser;
 
 const EXISTENTIAL_WEIGHT: f64 = 20.0;
 const LARGE_WEIGHT: f64 = 10.0;
@@ -40,14 +39,18 @@ pub async fn get_unscored(State(state): State<AppState>) -> impl IntoResponse {
 
     match res {
         Ok(r) => {
-            if r.len() < 1 {
-                return Json(
-                    json!({"Status":"Failed", "Description": "No completed unscored review found"}),
-                );
+            if r.is_empty() {
+                return Err((
+                    StatusCode::NOT_FOUND,
+                    Json(json!({ "Description": "No completed unscored review found"})),
+                ));
             };
-            Json(json!({"Status":"Success", "Data": r}))
+            Ok(Json(json!({"Data": r})))
         }
-        Err(e) => Json(json!({"Error": e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": e.to_string()})),
+        )),
     }
 }
 
@@ -120,13 +123,19 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
                 }
             }
             if scores.len() < 1 {
-                return Json(
-                    json!({"Status": "Failed", "Description":"Scores array returned empty", "Help":"Try checking if there are unscored reviews or not"}),
-                );
+                return Err((
+                    StatusCode::NOT_FOUND,
+                    Json(
+                        json!({"Description":"Scores array returned empty", "Help":"Try checking if there are unscored reviews or not"}),
+                    ),
+                ));
             }
-            Json(json!({"Status": "Success", "Description": scores}))
+            Ok(Json(json!({"Description": scores})))
         }
-        Err(e) => Json(json!({"Status": "Failed", "Description": e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": e.to_string()})),
+        )),
     }
 }
 
@@ -240,7 +249,7 @@ fn calculate_replaceability_score(reviews: &Vec<&ProjectReview>) -> f64 {
 
 pub async fn fetch_employee_review_scores(
     conn: PgPool,
-) -> Result<Vec<(ProjectReviewScore, ProjectReview, ProjectReview)>, sqlx::Error> {
+) -> Result<Vec<(ProjectReviewScore, Option<ProjectReview>, ProjectReview)>, sqlx::Error> {
     // TODO: Find a simplified way to perform this
     let query_result = sqlx::query!(
         "
@@ -277,34 +286,64 @@ pub async fn fetch_employee_review_scores(
             created_at: record.prs_created_at.unwrap_or_default(),
         };
 
-        let er = ProjectReview {
-            id: record.er_id,
-            organization_id: record.er_organization_id,
-            submitted_by: record.er_submitted_by,
-            project_name: record.er_project_name,
-            project_description: record.er_project_description,
-            project_size: record.er_project_size,
-            status: record.er_status,
-            schema_id: record.er_schema_id,
-            responses: record.er_responses,
-            original_review_id: record.er_original_review_id,
-            created_at: record.er_created_at,
-            submitted_at: record.er_submitted_at,
+        let er = if let (
+            Some(id),
+            Some(organization_id),
+            Some(submitted_by),
+            Some(project_name),
+            Some(project_description),
+            Some(project_size),
+            Some(status),
+            Some(schema_id),
+            Some(responses),
+            original_review_id,
+            Some(created_at),
+            submitted_at,
+        ) = (
+            record.er_id,
+            record.er_organization_id,
+            record.er_submitted_by,
+            record.er_project_name,
+            record.er_project_description,
+            record.er_project_size,
+            record.er_status,
+            record.er_schema_id,
+            record.er_responses,
+            record.er_original_review_id,
+            record.er_created_at,
+            record.er_submitted_at,
+        ) {
+            Some(ProjectReview {
+                id,
+                organization_id,
+                submitted_by,
+                project_name,
+                project_description,
+                project_size,
+                status,
+                schema_id,
+                responses,
+                original_review_id,
+                created_at,
+                submitted_at,
+            })
+        } else {
+            None
         };
 
         let mr = {
             ProjectReview {
-                id: record.mr_id.unwrap_or_default(),
-                organization_id: record.mr_organization_id.unwrap_or_default(),
-                submitted_by: record.mr_submitted_by.unwrap_or_default(),
-                project_name: record.mr_project_name.unwrap_or_default(),
-                project_description: record.mr_project_description.unwrap_or_default(),
-                project_size: record.mr_project_size.unwrap_or_default(),
-                status: record.mr_status.unwrap_or_default(),
-                schema_id: record.mr_schema_id.unwrap_or_default(),
-                responses: record.mr_responses.unwrap_or_default(),
+                id: record.mr_id,
+                organization_id: record.mr_organization_id,
+                submitted_by: record.mr_submitted_by,
+                project_name: record.mr_project_name,
+                project_description: record.mr_project_description,
+                project_size: record.mr_project_size,
+                status: record.mr_status,
+                schema_id: record.mr_schema_id,
+                responses: record.mr_responses,
                 original_review_id: record.mr_original_review_id,
-                created_at: record.mr_created_at.unwrap_or_default(),
+                created_at: record.mr_created_at,
                 submitted_at: record.mr_submitted_at,
             }
         };
@@ -326,7 +365,7 @@ pub async fn update_employee_scores(State(state): State<AppState>) -> impl IntoR
             let mut reviews_by_employee = HashMap::<String, Vec<&ProjectReview>>::new();
             for (review_score, review_opt, manager_review_opt) in review_scores_all_employees.iter()
             {
-                let review = review_opt;
+                let review = review_opt.as_ref().unwrap();
                 let manager_review = manager_review_opt;
                 if scores_by_employee.contains_key(&(review.submitted_by)) {
                     scores_by_employee
@@ -362,11 +401,17 @@ pub async fn update_employee_scores(State(state): State<AppState>) -> impl IntoR
 
             let res = upsert_employee_scores(&conn, scores_to_insert).await;
             match res {
-                Ok(inserted_scores) => Json(json!({"Status":"Success", "Data": inserted_scores})),
-                Err(e) => Json(json!({"Status": "Failed", "Description": e.to_string()})),
+                Ok(inserted_scores) => Ok(Json(json!({"Data": inserted_scores}))),
+                Err(e) => Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({"Description": e.to_string()})),
+                )),
             }
         }
-        Err(e) => Json(json!({"Status":"Failed", "Description": e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": e.to_string()})),
+        )),
     }
 }
 
@@ -503,9 +548,12 @@ pub async fn get_performance_summary(
         Ok(data) => {
             let all_review_scores: Vec<ProjectReviewScore> = vec![];
             if data.len() < 1 {
-                return Json(
-                    json!({"Status":"Failed", "Description": format!("Got no reviews scores back for the user {}", &user_id)}),
-                );
+                return Err((
+                    StatusCode::NOT_FOUND,
+                    Json(
+                        json!({"Description": format!("Got no reviews scores back for the user {}", &user_id)}),
+                    ),
+                ));
             }
             let (user, _, es) = &data[0];
             let mut performance_data = PerformanceData {
@@ -531,9 +579,12 @@ pub async fn get_performance_summary(
                 replaceability_score: performance_data.replaceability_score,
                 review_summaries,
             };
-            Json(json!({"Status":"Success", "Data": performance_summary}))
+            Ok(Json(json!({"Data": performance_summary})))
         }
-        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
     }
 }
 
@@ -669,9 +720,12 @@ pub async fn get_direct_report_summary(
     match result {
         Ok(performance_data) => {
             if performance_data.len() < 1 {
-                return Json(
-                    json! ({"Status": "Faled", "Description": format!("No data found for the user {}", &user_id)}),
-                );
+                return Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(
+                        json!({"Description": format!("No data found for the user {}", &user_id)}),
+                    ),
+                ));
             }
             let mut scores_by_employee = HashMap::<String, PerformanceData>::new();
 
@@ -720,10 +774,13 @@ pub async fn get_direct_report_summary(
                 })
                 .collect();
 
-            Json(json!({"Status":"Success", "Description": performance_summaries}))
+            Ok(Json(json!({"Description": performance_summaries})))
         }
-        Err(e) => Json(
-            json!({"Status":"Failed", "Description":format!("Error getting direct report summary: {}",e.to_string())}),
-        ),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(
+                json!({"Description":format!("Error getting direct report summary: {}",e.to_string())}),
+            ),
+        )),
     }
 }
