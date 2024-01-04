@@ -417,7 +417,7 @@ pub async fn get_budget_data(
                         score: score_opt.as_ref().map_or(0.0, |s| s.score),
                         replaceability_score: score_opt
                             .as_ref()
-                            .map_or(None, |s| s.replaceability_score),
+                            .and_then(|s| s.replaceability_score),
                     };
                 })
                 .collect();

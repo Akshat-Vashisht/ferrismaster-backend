@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{hash_map, HashMap};
 
 use axum::http::StatusCode;
 use axum::Extension;
@@ -92,7 +92,7 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
 
                 for employee_review in employee_reviews {
                     let (employee_score, manager_score) =
-                        calculate_scores_for_reviews(&employee_review, &manager_review);
+                        calculate_scores_for_reviews(&employee_review, manager_review);
                     let _ = insert_review_score(
                         conn.clone(),
                         InsertProjectReviewScore {
@@ -143,7 +143,7 @@ async fn insert_review_score(
     conn: PgPool,
     item: InsertProjectReviewScore<'_>,
 ) -> Result<Vec<ProjectReviewScore>, sqlx::Error> {
-    let query_result = sqlx::query_as!(
+    sqlx::query_as!(
         ProjectReviewScore,
         "INSERT INTO project_review_scores VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
         item.organization_id,
@@ -154,9 +154,7 @@ async fn insert_review_score(
         item.project_size,
     )
     .fetch_all(&conn)
-    .await;
-
-    query_result
+    .await
 }
 
 fn get_project_size_weight(project_size: &i32) -> f64 {
@@ -212,8 +210,8 @@ fn calculate_employee_score(review_scores: &Vec<&ProjectReviewScore>) -> f64 {
     (score_sum / weight_sum).round_two()
 }
 
-fn calculate_replaceability_score(reviews: &Vec<&ProjectReview>) -> f64 {
-    let mut project_reviews = reviews.clone();
+fn calculate_replaceability_score(reviews: &[&ProjectReview]) -> f64 {
+    let mut project_reviews = reviews.to_owned();
     project_reviews.sort_by(|a, b| b.submitted_at.cmp(&a.submitted_at));
 
     let mut recent_count = 0;
@@ -224,11 +222,11 @@ fn calculate_replaceability_score(reviews: &Vec<&ProjectReview>) -> f64 {
 
     for review in project_reviews.iter() {
         let r_score_opt: Option<f64> = match review.responses.get("employeeSubstituteScore") {
-            Some(&serde_json::Value::Number(ref s)) => s.as_f64(),
+            Some(serde_json::Value::Number(s)) => s.as_f64(),
             _ => None,
         };
 
-        r_score_opt.map(|r_score| {
+        if let Some(r_score) = r_score_opt {
             let diff = Utc::now()
                 .signed_duration_since(review.submitted_at.unwrap_or_default().and_utc())
                 .num_days();
@@ -242,7 +240,7 @@ fn calculate_replaceability_score(reviews: &Vec<&ProjectReview>) -> f64 {
 
             total_weight += weight;
             total += weight * r_score;
-        });
+        };
     }
     (total / total_weight) + (recent_total / recent_weight)
 }
@@ -588,20 +586,20 @@ pub async fn get_performance_summary(
     }
 }
 
-fn calculate_summary(review_scores: &Vec<ProjectReviewScore>) -> Vec<ProjectSizeReviewSummary> {
+fn calculate_summary(review_scores: &[ProjectReviewScore]) -> Vec<ProjectSizeReviewSummary> {
     let mut all_weighted_total = 0.0;
 
     let mut scores_by_size = HashMap::<i32, Vec<ProjectReviewScore>>::new();
 
     for rs in review_scores.iter() {
         all_weighted_total += rs.score * get_project_size_weight(&rs.project_size);
-        if scores_by_size.contains_key(&rs.project_size) {
+        if let hash_map::Entry::Vacant(e) = scores_by_size.entry(rs.project_size) {
+            e.insert(vec![rs.clone()]);
+        } else {
             scores_by_size
                 .get_mut(&rs.project_size)
                 .unwrap()
                 .push(rs.clone())
-        } else {
-            scores_by_size.insert(rs.project_size, vec![rs.clone()]);
         }
     }
     let size_review_summaries: Vec<ProjectSizeReviewSummary> = scores_by_size
@@ -762,7 +760,7 @@ pub async fn get_direct_report_summary(
                 .iter()
                 .map(|(user_id, performance_data)| {
                     let review_summaries = calculate_summary(&performance_data.review_scores);
-                    return PerformanceSummary {
+                    PerformanceSummary {
                         user_id: user_id.clone(),
                         first_name: performance_data.first_name.clone(),
                         last_name: performance_data.last_name.clone(),
@@ -770,7 +768,7 @@ pub async fn get_direct_report_summary(
                         employee_score: performance_data.score,
                         replaceability_score: performance_data.replaceability_score,
                         review_summaries,
-                    };
+                    }
                 })
                 .collect();
 

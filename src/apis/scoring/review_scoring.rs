@@ -49,34 +49,22 @@ pub fn calculate_scores_for_reviews(
 #[allow(dead_code)]
 fn get_string_field(value: &serde_json::Value, k: &str) -> String {
     match value.get(k) {
-        Some(&serde_json::Value::String(ref s)) => {
-            return s.to_string();
-        }
-        _ => {
-            return "".to_string();
-        }
+        Some(serde_json::Value::String(s)) => s.to_string(),
+        _ => "".to_string(),
     }
 }
 
 fn get_bool_field(value: &serde_json::Value, k: &str) -> bool {
     match value.get(k) {
-        Some(&serde_json::Value::Bool(ref s)) => {
-            return *s;
-        }
-        _ => {
-            return false;
-        }
+        Some(serde_json::Value::Bool(s)) => *s,
+        _ => false,
     }
 }
 
 fn get_number_field(value: &serde_json::Value, k: &str) -> f64 {
     match value.get(k) {
-        Some(&serde_json::Value::Number(ref s)) => {
-            return s.as_f64().unwrap_or_default();
-        }
-        _ => {
-            return 0.0;
-        }
+        Some(serde_json::Value::Number(s)) => s.as_f64().unwrap_or_default(),
+        _ => 0.0,
     }
 }
 
@@ -94,7 +82,7 @@ fn score_field(
         "ongoing_manager" => score_field_ongoing_manager(field, er, mr),
         _ => {
             error!("Unrecognized schema_id: {}", schema_id);
-            return 0.0;
+            0.0
         }
     }
 }
@@ -103,9 +91,9 @@ fn score_field_endproj(field: &str, er: &serde_json::Value, mr: &serde_json::Val
     match field {
         "hadDeadline" => {
             if get_bool_field(er, "hadDeadline") {
-                return 1.0;
+                1.0
             } else {
-                return 0.0;
+                0.0
             }
         }
         "matchProjectNeedScore" => {
@@ -127,17 +115,15 @@ fn score_field_endproj(field: &str, er: &serde_json::Value, mr: &serde_json::Val
             {
                 return 1.0;
             }
-            return 0.0;
+            0.0
         }
         "badJob" => {
             if get_bool_field(mr, "badJob") || get_number_field(mr, "matchProjectNeedScore") < 4.0 {
                 return -1.0;
             }
-            return 0.0;
+            0.0
         }
-        _ => {
-            return 0.0;
-        }
+        _ => 0.0,
     }
 }
 
@@ -186,12 +172,12 @@ fn score_field_endproj_manager(field: &str, er: &serde_json::Value, mr: &serde_j
         "hadDeadline" => {
             if get_bool_field(er, "hadDeadline") {
                 if get_bool_field(mr, "onSchedule") {
-                    return 0.15 + 0.5;
+                    0.15 + 0.5
                 } else {
-                    return 0.15 - 0.25;
+                    0.15 - 0.25
                 }
             } else {
-                return 0.0;
+                0.0
             }
         }
         "matchProjectNeedScore" => {
@@ -220,17 +206,15 @@ fn score_field_endproj_manager(field: &str, er: &serde_json::Value, mr: &serde_j
         }
         "managerExcessiveScore" => -(get_number_field(er, "managerExcessiveScore") - 5.0) / 5.0,
 
-        _ => {
-            return 0.0;
-        }
+        _ => 0.0,
     }
 }
 
 fn score_field_midproject(field: &str, er: &serde_json::Value, mr: &serde_json::Value) -> f64 {
     match field {
         "helpfulScore" => {
-            return get_number_field(er, "helpfulScore") / 4.0
-                + get_number_field(mr, "managerEmployeeWorkHelpfulScore") / 2.0;
+            get_number_field(er, "helpfulScore") / 4.0
+                + get_number_field(mr, "managerEmployeeWorkHelpfulScore") / 2.0
         }
 
         "clearExpectationsScore" => {
@@ -248,25 +232,23 @@ fn score_field_midproject(field: &str, er: &serde_json::Value, mr: &serde_json::
             {
                 return 1.0;
             }
-            return 0.0;
+            0.0
         }
         "badJob" => {
             if get_bool_field(mr, "badJob") || get_number_field(mr, "matchProjectNeedScore") < 4.0 {
                 return -1.0;
             }
-            return 0.0;
+            0.0
         }
-        _ => {
-            return 0.0;
-        }
+        _ => 0.0,
     }
 }
 
 fn score_field_ongoing(field: &str, er: &serde_json::Value, mr: &serde_json::Value) -> f64 {
     match field {
         "performedResponsibilitiesScore" => {
-            return get_number_field(er, "performedResponsibilitiesScore") / 4.0
-                + get_number_field(mr, "performedResponsibilitiesScore") / 2.0;
+            get_number_field(er, "performedResponsibilitiesScore") / 4.0
+                + get_number_field(mr, "performedResponsibilitiesScore") / 2.0
         }
 
         "clearExpectationsScore" => {
@@ -288,17 +270,15 @@ fn score_field_ongoing(field: &str, er: &serde_json::Value, mr: &serde_json::Val
             (get_number_field(er, "managerInvolvementNeedScore") / 64.0)
                 + (get_number_field(mr, "managerInvolvementNeedScore") / 64.0)
         }
-        _ => {
-            return 0.0;
-        }
+        _ => 0.0,
     }
 }
 
 fn score_field_ongoing_manager(field: &str, er: &serde_json::Value, mr: &serde_json::Value) -> f64 {
     match field {
         "performedResponsibilitiesScore" => {
-            return get_number_field(er, "performedResponsibilitiesScore") / 4.0
-                + get_number_field(mr, "performedResponsibilitiesScore") / 2.0;
+            get_number_field(er, "performedResponsibilitiesScore") / 4.0
+                + get_number_field(mr, "performedResponsibilitiesScore") / 2.0
         }
 
         "clearExpectationsScore" => {
@@ -320,8 +300,6 @@ fn score_field_ongoing_manager(field: &str, er: &serde_json::Value, mr: &serde_j
             (get_number_field(er, "managerInvolvementNeedScore") / 64.0)
                 + (get_number_field(mr, "managerInvolvementNeedScore") / 64.0)
         }
-        _ => {
-            return 0.0;
-        }
+        _ => 0.0,
     }
 }

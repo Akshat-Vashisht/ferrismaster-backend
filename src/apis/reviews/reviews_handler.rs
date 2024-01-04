@@ -41,7 +41,7 @@ pub async fn reviews_add(
     .await;
     let manager_schema_id = get_manager_schema_id(&body.schema_id);
     let manager_review_request_result =
-        add_manager_review_request(&conn, user, &body, &manager_schema_id, &review_id).await;
+        add_manager_review_request(&conn, user, &body, &manager_schema_id, review_id).await;
     match query_result {
         Ok(review) => Ok(Json(
             json!({"User data":review , "Manager Data": manager_review_request_result}),
@@ -60,7 +60,7 @@ pub async fn add_manager_review_request(
     schema_id: &str,
     orignal_review_id: &String,
 ) -> serde_json::Value {
-    if user.manager_id == None {
+    if user.manager_id.is_none() {
         return json!({
             "Description": "No manager found for user"
         });
@@ -215,12 +215,11 @@ pub async fn fetch_review_by_id(
     conn: Pool<Postgres>,
     review_id: String,
 ) -> Result<Vec<ProjectReview>, sqlx::Error> {
-    let query_result = sqlx::query_as!(
+    sqlx::query_as!(
         ProjectReview,
         "SELECT * FROM project_reviews WHERE id = $1",
         review_id
     )
     .fetch_all(&conn)
-    .await;
-    query_result
+    .await
 }
