@@ -1,4 +1,5 @@
 use axum::extract::Path;
+use axum::http::StatusCode;
 use axum::Extension;
 use axum::{extract::State, response::IntoResponse, Json};
 use log::error;
@@ -25,13 +26,21 @@ pub async fn get_compensation(
     match result {
         Ok(compensations) => {
             if compensations.len() < 1 {
-                return Json(
-                    json!({"Status":"Failed", "Description":format!("No compensation found for organization {} for user {}", &organization_id , &user.id)}),
-                );
+                return Err((
+                    StatusCode::NOT_FOUND,
+                    Json(
+                        json!({"Description":format!("No compensation found for organization {} for user {}", &organization_id , &user.id)}),
+                    ),
+                ));
             }
-            Json(json!({"Status":"Success", "Description":compensations}))
+            Ok(Json(
+                json!({"Description":compensations}),
+            ))
         }
-        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
     }
 }
 
@@ -88,10 +97,16 @@ pub async fn get_compensation_by_user_id(
                 created_at: compensation.created_at,
                 updated_at: compensation.updated_at,
             };
-            Json(json!({"Status":"Success","Description":comp}))
+            Ok(Json(json!({"Description":comp})))
         }
-        Err(sqlx::Error::RowNotFound) => Json(json!({"Status":"Failed","Description":"Not Found"})),
-        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+        Err(sqlx::Error::RowNotFound) => Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({"Description":"Not Found"})),
+        )),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
     }
 }
 
@@ -164,13 +179,17 @@ pub async fn get_paybands(
     match result {
         Ok(paybands) => {
             if paybands.len() < 1 {
-                return Json(
-                    json!({"Status":"Failed","Description":"Paybands array returned empty"}),
-                );
+                return Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({"Description":"Paybands array returned empty"})),
+                ));
             }
-            Json(json!({"Status":"Success","Description":paybands}))
+            Ok(Json(json!({"Description":paybands})))
         }
-        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
     }
 }
 
@@ -185,13 +204,17 @@ pub async fn get_paybands_by_title(
     match result {
         Ok(paybands) => {
             if paybands.len() < 1 {
-                return Json(
-                    json!({"Status":"Failed","Description":format!("No payband found for title {}", &title)}),
-                );
+                return Err((
+                    StatusCode::NOT_FOUND,
+                    Json(json!({"Description":format!("No payband found for title {}", &title)})),
+                ));
             }
-            Json(json!({"Status":"Success","Description":paybands}))
+            Ok(Json(json!({"Description":paybands})))
         }
-        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
     }
 }
 
@@ -363,9 +386,10 @@ pub async fn get_budget_data(
     let conn = state.db_pool;
     let organization_id = user.organization_id;
     if user.role != "Admin" && user.role != "System Admin" {
-        return Json(
-            json!({"Status":"Failed","Description":"Only system admin or admin can access"}),
-        );
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only system admin or admin can access"})),
+        ));
     }
     let result = fetch_budget_data(&conn, organization_id).await;
 
@@ -399,8 +423,11 @@ pub async fn get_budget_data(
                     };
                 })
                 .collect();
-            Json(json!({"Statuts":"Success","Description":resp}))
+            Ok(Json(json!({"Description":resp})))
         }
-        Err(e) => Json(json!({"Status":"Failed","Description":e.to_string()})),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
     }
 }
