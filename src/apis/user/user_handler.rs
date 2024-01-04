@@ -33,7 +33,7 @@ pub async fn register_user_handler(
             .map_err(|e| {
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    Json(json!({"Description": format!("Database error: {}", e)})),
+                    Json(json!({"Description": e.to_string()})),
                 )
             })?;
 
@@ -74,7 +74,7 @@ pub async fn register_user_handler(
     .fetch_one(&conn)
     .await
     .map_err(|e| {
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"Description": format!("Database error: {}", e)})))
+        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"Description": e.to_string()})))
     })?;
 
     Ok(Json(json!({
@@ -97,7 +97,7 @@ pub async fn login_user_handler(
     .map_err(|e| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"Description": format!("Database error: {}", e)})),
+            Json(json!({"Description": e.to_string()})),
         )
     })?
     .ok_or_else(|| {
@@ -160,7 +160,7 @@ pub async fn logout_handler() -> impl IntoResponse {
         .same_site(SameSite::Lax)
         .http_only(true);
 
-    let mut response = Response::new(json!({"Status": "Success"}).to_string());
+    let mut response = Response::new(json!({"Description": "Logged out"}).to_string());
     response
         .headers_mut()
         .insert(header::SET_COOKIE, cookie.to_string().parse().unwrap());
