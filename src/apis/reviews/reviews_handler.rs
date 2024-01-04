@@ -174,10 +174,9 @@ pub async fn reviews_add_manager_response(
     if query_result.is_err() {
         return Err((
             StatusCode::NOT_FOUND,
-            Json(json!({
-                "Status": "Failed",
-                "Description": format!("No original review with id: {} for user {}", id, user.id)
-            })),
+            Json(
+                json!({"Description": format!("No original review with id: {} for user {}", id, user.id)}),
+            ),
         ));
     }
 
