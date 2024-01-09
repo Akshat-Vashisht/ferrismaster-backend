@@ -247,7 +247,14 @@ fn calculate_replaceability_score(reviews: &[&ProjectReview]) -> f64 {
 
 pub async fn fetch_employee_review_scores(
     conn: PgPool,
-) -> Result<Vec<(ProjectReviewScore, Option<ProjectReview>, ProjectReview)>, sqlx::Error> {
+) -> Result<
+    Vec<(
+        ProjectReviewScore,
+        Option<ProjectReview>,
+        Option<ProjectReview>,
+    )>,
+    sqlx::Error,
+> {
     // TODO: Find a simplified way to perform this
     let query_result = sqlx::query!(
         "
@@ -275,13 +282,13 @@ pub async fn fetch_employee_review_scores(
 
     for record in query_result {
         let prs = ProjectReviewScore {
-            organization_id: record.prs_organization_id.unwrap_or_default(),
-            user_id: record.prs_user_id.unwrap_or_default(),
-            employee_review_id: record.prs_employee_review_id.unwrap_or_default(),
-            manager_review_id: record.prs_manager_review_id.unwrap_or_default(),
-            score: record.prs_score.unwrap_or_default(),
-            project_size: record.prs_project_size.unwrap_or_default(),
-            created_at: record.prs_created_at.unwrap_or_default(),
+            organization_id: record.prs_organization_id,
+            user_id: record.prs_user_id,
+            employee_review_id: record.prs_employee_review_id,
+            manager_review_id: record.prs_manager_review_id,
+            score: record.prs_score,
+            project_size: record.prs_project_size,
+            created_at: record.prs_created_at,
         };
 
         let er = if let (
@@ -329,21 +336,49 @@ pub async fn fetch_employee_review_scores(
             None
         };
 
-        let mr = {
-            ProjectReview {
-                id: record.mr_id,
-                organization_id: record.mr_organization_id,
-                submitted_by: record.mr_submitted_by,
-                project_name: record.mr_project_name,
-                project_description: record.mr_project_description,
-                project_size: record.mr_project_size,
-                status: record.mr_status,
-                schema_id: record.mr_schema_id,
-                responses: record.mr_responses,
-                original_review_id: record.mr_original_review_id,
-                created_at: record.mr_created_at,
-                submitted_at: record.mr_submitted_at,
-            }
+        let mr = if let (
+            Some(id),
+            Some(organization_id),
+            Some(submitted_by),
+            Some(project_name),
+            Some(project_description),
+            Some(project_size),
+            Some(status),
+            Some(schema_id),
+            Some(responses),
+            original_review_id,
+            Some(created_at),
+            submitted_at,
+        ) = (
+            record.mr_id,
+            record.mr_organization_id,
+            record.mr_submitted_by,
+            record.mr_project_name,
+            record.mr_project_description,
+            record.mr_project_size,
+            record.mr_status,
+            record.mr_schema_id,
+            record.mr_responses,
+            record.mr_original_review_id,
+            record.mr_created_at,
+            record.mr_submitted_at,
+        ) {
+            Some(ProjectReview {
+                id,
+                organization_id,
+                submitted_by,
+                project_name,
+                project_description,
+                project_size,
+                status,
+                schema_id,
+                responses,
+                original_review_id,
+                created_at,
+                submitted_at,
+            })
+        } else {
+            None
         };
 
         result.push((prs, er, mr));
@@ -364,7 +399,7 @@ pub async fn update_employee_scores(State(state): State<AppState>) -> impl IntoR
             for (review_score, review_opt, manager_review_opt) in review_scores_all_employees.iter()
             {
                 let review = review_opt.as_ref().unwrap();
-                let manager_review = manager_review_opt;
+                let manager_review = manager_review_opt.as_ref().unwrap();
                 if scores_by_employee.contains_key(&(review.submitted_by)) {
                     scores_by_employee
                         .get_mut(&(review.submitted_by))
