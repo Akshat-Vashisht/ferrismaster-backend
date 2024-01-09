@@ -3,7 +3,7 @@ use axum::{
     extract::State,
     http::{header, Response, StatusCode},
     response::IntoResponse,
-    Json,
+    Extension, Json,
 };
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use jsonwebtoken::{encode, EncodingKey, Header};
@@ -189,4 +189,8 @@ pub async fn fetch_user_by_id(
     )
     .fetch_one(conn)
     .await
+}
+
+pub async fn fetch_user_info(Extension(user): Extension<User>) -> impl IntoResponse {
+    Json(json!({"Data":user}))
 }
