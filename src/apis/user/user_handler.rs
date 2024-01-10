@@ -197,5 +197,5 @@ pub async fn fetch_user_by_id(
 }
 
 pub async fn fetch_user_info(Extension(user): Extension<User>) -> impl IntoResponse {
-    Json(json!({"User Data":filter_user_record(&user)}))
+    Json(json!({"user_data":filter_user_record(&user)}))
 }
