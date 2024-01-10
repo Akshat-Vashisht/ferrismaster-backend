@@ -173,6 +173,11 @@ fn filter_user_record(user: &User) -> FilteredUser {
         email: user.email.to_owned(),
         first_name: user.first_name.to_owned(),
         last_name: user.last_name.to_owned(),
+        organization_id: user.organization_id.to_owned(),
+        role: user.role.to_owned(),
+        title: user.title.to_owned(),
+        manager_id: user.manager_id.to_owned(),
+        created_at: user.created_at.to_owned(),
     }
 }
 
@@ -192,5 +197,5 @@ pub async fn fetch_user_by_id(
 }
 
 pub async fn fetch_user_info(Extension(user): Extension<User>) -> impl IntoResponse {
-    Json(json!({"User Role":user.role}))
+    Json(json!({"User Data":filter_user_record(&user)}))
 }

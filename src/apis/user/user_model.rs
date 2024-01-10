@@ -46,6 +46,11 @@ pub struct FilteredUser {
     pub first_name: String,
     pub last_name: String,
     pub email: String,
+    pub organization_id: String,
+    pub role: String,
+    pub title: Option<String>,
+    pub manager_id: Option<String>,
+    pub created_at: NaiveDateTime,
 }
 
 #[derive(Serialize, Debug)]
