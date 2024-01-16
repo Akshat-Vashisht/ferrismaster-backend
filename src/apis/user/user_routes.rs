@@ -21,7 +21,7 @@ pub fn user_routes(state: &AppState) -> Router {
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
         .route(
-            "/fetchUserById",
+            "/fetchUserById/:id",
             get(user_handler::get_user_by_id)
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
