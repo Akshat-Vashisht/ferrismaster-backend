@@ -1,6 +1,6 @@
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
-    extract::State,
+    extract::{Path, State},
     http::{header, Response, StatusCode},
     response::IntoResponse,
     Extension, Json,
@@ -194,6 +194,24 @@ pub async fn fetch_user_by_id(
     )
     .fetch_one(conn)
     .await
+}
+
+pub async fn get_user_by_id(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path(user_id): Path<String>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let organization_id = user.organization_id.as_ref();
+    let query_result = fetch_user_by_id(&conn, organization_id, &user_id).await;
+
+    match query_result {
+        Ok(users) => Ok(Json(json!({"Data":users}))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
+    }
 }
 
 pub async fn fetch_user_info(Extension(user): Extension<User>) -> impl IntoResponse {
