@@ -1,6 +1,7 @@
 use crate::apis::reviews::reviews_model::{
     CreateReviewRequest, GetReviewsResponse, ManagerResponseModel, ProjectReview,
 };
+use crate::apis::user::user_handler::fetch_user_by_id;
 use crate::apis::user::user_model::User;
 use crate::AppState;
 use axum::http::StatusCode;
@@ -22,13 +23,15 @@ pub async fn reviews_add(
     let conn: Pool<Postgres> = state.db_pool;
     let submitted_at = &Utc::now().naive_utc();
     let review_id = &Uuid::new_v4().to_string();
+    let user_full_name = user.first_name.to_string() + " " + &user.last_name;
 
     let query_result = sqlx::query_as!(
         ProjectReview,
-        "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses, submitted_at) VALUES ($1,$2,$3,$4,$5,$6, $7, $8, $9, $10) RETURNING *",
+        "INSERT INTO project_reviews (id, organization_id, submitted_by, submitted_by_user_name, project_name, project_description, project_size, status, schema_id, responses, submitted_at) VALUES ($1,$2,$3,$4,$5,$6, $7, $8, $9, $10, $11) RETURNING *",
         review_id,
         user.organization_id,
         user.id,
+        user_full_name,
         body.project_name,
         body.project_description,
         body.project_size,
@@ -67,12 +70,26 @@ pub async fn add_manager_review_request(
     }
     let review_id = Uuid::new_v4().to_string();
     let responses = json!({});
+    // Unwrapping here as this will not cause error
+    // A user with a manager id is there so that manager should be present
+    let result = fetch_user_by_id(
+        conn,
+        &user.organization_id,
+        &user.manager_id.clone().unwrap(),
+    )
+    .await;
+
+    let user_full_name = match result {
+        Ok(mg) => mg.first_name + " " + &mg.last_name,
+        Err(_) => " ".to_string(),
+    };
     let query_result = sqlx::query_as!(
         ProjectReview,
-        "INSERT INTO project_reviews (id, organization_id, submitted_by, project_name, project_description, project_size, status, schema_id, responses , original_review_id ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *",
+        "INSERT INTO project_reviews (id, organization_id, submitted_by, submitted_by_user_name, project_name, project_description, project_size, status, schema_id, responses , original_review_id ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
         review_id,
         user.organization_id,
         user.manager_id,
+        user_full_name,
         body.project_name,
         body.project_description,
         body.project_size,

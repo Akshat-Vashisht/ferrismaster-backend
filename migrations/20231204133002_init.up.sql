@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS project_reviews (
   id VARCHAR(255),
   organization_id VARCHAR(255),
   submitted_by VARCHAR(255) NOT NULL,
+  submitted_by_user_name Varchar(255) NOT NULL,
   project_name VARCHAR(255) NOT NULL,
   project_description VARCHAR(1024) NOT NULL,
   project_size INT NOT NULL,

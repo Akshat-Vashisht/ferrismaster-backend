@@ -15,6 +15,7 @@ pub struct ProjectReview {
     pub id: String,
     pub organization_id: String,
     pub submitted_by: String,
+    pub submitted_by_user_name: String,
     pub project_name: String,
     pub project_description: String,
     pub project_size: i32,
