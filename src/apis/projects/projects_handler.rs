@@ -24,8 +24,7 @@ pub async fn get_projects(
             if projects.is_empty() {
                 return Err((
                     StatusCode::NOT_FOUND,
-                    Json(json!({"Description": "No data found in database",
-                    })),
+                    Json(json!({"Description": "No data found in database"})),
                 ));
             }
             Ok(Json(json!({"Data":projects})))
@@ -74,18 +73,7 @@ pub async fn get_project_by_id(
     let query_result = fetch_project_by_id(&conn, organization_id, project_id.clone()).await;
 
     match query_result {
-        Ok(projects) => {
-            if projects.is_empty() {
-                return Err((
-                    StatusCode::NOT_FOUND,
-                    Json(
-                        json!({"Description": format!("No project with id {}",project_id),
-                        }),
-                    ),
-                ));
-            }
-            Ok(Json(json!({"Data":projects})))
-        }
+        Ok(projects) => Ok(Json(json!({"Data":projects}))),
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"Description":e.to_string()})),
@@ -126,14 +114,14 @@ pub async fn insert_project(
 pub async fn fetch_project_by_id(
     conn: &PgPool,
     organization_id: String,
-    goal_id: String,
-) -> Result<Vec<OrganizationProject>, sqlx::Error> {
+    project_id: String,
+) -> Result<OrganizationProject, sqlx::Error> {
     sqlx::query_as!(
         OrganizationProject,
         "SELECT * FROM projects WHERE organization_id = $1 AND id = $2",
         organization_id,
-        goal_id
+        project_id
     )
-    .fetch_all(conn)
+    .fetch_one(conn)
     .await
 }

@@ -75,16 +75,7 @@ pub async fn get_goal_by_id(
     let query_result = fetch_goal_by_id(&conn, organization_id, goal_id.clone()).await;
 
     match query_result {
-        Ok(goals) => {
-            if goals.is_empty() {
-                return Err((
-                    StatusCode::NOT_FOUND,
-                    Json(json!({"Description": format!("No goal with id {}",goal_id),
-                    })),
-                ));
-            }
-            Ok(Json(json!({"Data":goals})))
-        }
+        Ok(goals) => Ok(Json(json!({"Data":goals}))),
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"Description":e.to_string()})),
@@ -126,13 +117,13 @@ pub async fn fetch_goal_by_id(
     conn: &PgPool,
     organization_id: String,
     goal_id: String,
-) -> Result<Vec<OrganizationGoal>, sqlx::Error> {
+) -> Result<OrganizationGoal, sqlx::Error> {
     sqlx::query_as!(
         OrganizationGoal,
         "SELECT * FROM organization_goals WHERE organization_id = $1 AND id = $2",
         organization_id,
         goal_id
     )
-    .fetch_all(conn)
+    .fetch_one(conn)
     .await
 }

@@ -8,6 +8,7 @@ use log::error;
 use serde_json::json;
 use sqlx::{PgPool, Row};
 
+use crate::apis::projects::projects_handler::fetch_project_by_id;
 use crate::apis::reviews::reviews_handler::fetch_review_by_id;
 use crate::apis::reviews::reviews_model::ProjectReview;
 use crate::apis::scoring::review_scoring::calculate_scores_for_reviews;
@@ -93,13 +94,22 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
                 for employee_review in employee_reviews {
                     let (employee_score, manager_score) =
                         calculate_scores_for_reviews(&employee_review, manager_review);
+
+                    let project = fetch_project_by_id(
+                        &conn,
+                        employee_review.organization_id.clone(),
+                        employee_review.project_id,
+                    )
+                    .await
+                    .unwrap();
+
                     let _ = insert_review_score(
                         conn.clone(),
                         InsertProjectReviewScore {
                             employee_review_id: &employee_review.id,
                             manager_review_id: &manager_review.id,
                             score: employee_score,
-                            project_size: employee_review.project_size,
+                            project_size: project.size,
                             organization_id: &employee_review.organization_id,
                             user_id: &employee_review.submitted_by,
                         },
@@ -112,7 +122,7 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
                             employee_review_id: &employee_review.id,
                             manager_review_id: &manager_review.id,
                             score: manager_score,
-                            project_size: employee_review.project_size,
+                            project_size: project.size,
                             organization_id: &employee_review.organization_id,
                             user_id: &manager_review.submitted_by,
                         },
@@ -210,7 +220,11 @@ fn calculate_employee_score(review_scores: &Vec<&ProjectReviewScore>) -> f64 {
     (score_sum / weight_sum).round_two()
 }
 
-fn calculate_replaceability_score(reviews: &[&ProjectReview]) -> f64 {
+async fn calculate_replaceability_score(
+    reviews: &[&ProjectReview],
+    conn: &PgPool,
+    organization_id: String,
+) -> f64 {
     let mut project_reviews = reviews.to_owned();
     project_reviews.sort_by(|a, b| b.submitted_at.cmp(&a.submitted_at));
 
@@ -231,7 +245,11 @@ fn calculate_replaceability_score(reviews: &[&ProjectReview]) -> f64 {
                 .signed_duration_since(review.submitted_at.unwrap_or_default().and_utc())
                 .num_days();
             let days_in_a_year = 365;
-            let weight = get_project_size_weight(&review.project_size);
+            let project =
+                fetch_project_by_id(conn, organization_id.clone(), review.project_id.clone())
+                    .await
+                    .unwrap();
+            let weight = get_project_size_weight(&project.size);
             if diff < days_in_a_year && recent_count < 5 {
                 recent_count += 1;
                 recent_weight += weight;
@@ -260,12 +278,7 @@ pub async fn fetch_employee_review_scores(
         "
         SELECT 
                prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
-               prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size,
-               prs.created_at AS prs_created_at,
-               er.id AS er_id, er.organization_id AS er_organization_id, er.submitted_by AS er_submitted_by,
-               er.employee_name AS er_employee_name, er.project_name AS er_project_name, er.project_description AS er_project_description, er.project_size AS er_project_size, er.status AS er_status, er.schema_id AS er_schema_id,     er.responses AS er_responses, er.original_review_id AS er_original_review_id, er.created_at AS er_created_at, 
-               er.submitted_at AS er_submitted_at,
-               mr.id AS mr_id, mr.organization_id AS mr_organization_id, mr.submitted_by AS mr_submitted_by, mr.employee_name AS mr_employee_name, mr.project_name AS mr_project_name, mr.project_description AS mr_project_description, mr.project_size AS mr_project_size, mr.status AS mr_status, mr.schema_id AS mr_schema_id, mr.responses AS mr_responses, mr.original_review_id AS mr_original_review_id, mr.created_at AS mr_created_at, mr.submitted_at AS mr_submitted_at
+               prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size, prs.created_at AS prs_created_at, er.id AS er_id, er.organization_id AS er_organization_id, er.submitted_by AS er_submitted_by, er.employee_name AS er_employee_name, er.project_id AS er_project_id, er.status AS er_status, er.schema_id AS er_schema_id, er.responses AS er_responses, er.original_review_id AS er_original_review_id, er.created_at AS er_created_at, er.submitted_at AS er_submitted_at, mr.id AS mr_id, mr.organization_id AS mr_organization_id, mr.submitted_by AS mr_submitted_by, mr.employee_name AS mr_employee_name, mr.project_id AS mr_project_id, mr.status AS mr_status, mr.schema_id AS mr_schema_id, mr.responses AS mr_responses, mr.original_review_id AS mr_original_review_id, mr.created_at AS mr_created_at, mr.submitted_at AS mr_submitted_at
         FROM project_review_scores prs
         LEFT JOIN project_reviews er ON prs.employee_review_id = er.id
         LEFT JOIN project_reviews mr ON prs.manager_review_id = mr.id
@@ -292,9 +305,7 @@ pub async fn fetch_employee_review_scores(
             Some(organization_id),
             Some(submitted_by),
             Some(employee_name),
-            Some(project_name),
-            Some(project_description),
-            Some(project_size),
+            Some(project_id),
             Some(status),
             Some(schema_id),
             Some(responses),
@@ -306,9 +317,7 @@ pub async fn fetch_employee_review_scores(
             record.er_organization_id,
             record.er_submitted_by,
             record.er_employee_name,
-            record.er_project_name,
-            record.er_project_description,
-            record.er_project_size,
+            record.er_project_id,
             record.er_status,
             record.er_schema_id,
             record.er_responses,
@@ -321,9 +330,7 @@ pub async fn fetch_employee_review_scores(
                 organization_id,
                 submitted_by,
                 employee_name,
-                project_name,
-                project_description,
-                project_size,
+                project_id,
                 status,
                 schema_id,
                 responses,
@@ -340,9 +347,7 @@ pub async fn fetch_employee_review_scores(
             Some(organization_id),
             Some(submitted_by),
             Some(employee_name),
-            Some(project_name),
-            Some(project_description),
-            Some(project_size),
+            Some(project_id),
             Some(status),
             Some(schema_id),
             Some(responses),
@@ -354,9 +359,7 @@ pub async fn fetch_employee_review_scores(
             record.mr_organization_id,
             record.mr_submitted_by,
             record.mr_employee_name,
-            record.mr_project_name,
-            record.mr_project_description,
-            record.mr_project_size,
+            record.mr_project_id,
             record.mr_status,
             record.mr_schema_id,
             record.mr_responses,
@@ -369,9 +372,7 @@ pub async fn fetch_employee_review_scores(
                 organization_id,
                 submitted_by,
                 employee_name,
-                project_name,
-                project_description,
-                project_size,
+                project_id,
                 status,
                 schema_id,
                 responses,
@@ -389,9 +390,12 @@ pub async fn fetch_employee_review_scores(
     Ok(result)
 }
 
-pub async fn update_employee_scores(State(state): State<AppState>) -> impl IntoResponse {
+pub async fn update_employee_scores(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
     let conn = state.db_pool;
-
+    let organzation_id = user.organization_id;
     let employee_review_scores = fetch_employee_review_scores(conn.clone()).await;
 
     match employee_review_scores {
@@ -424,8 +428,12 @@ pub async fn update_employee_scores(State(state): State<AppState>) -> impl IntoR
 
             for (employee_id, review_scores) in scores_by_employee.iter() {
                 let score = calculate_employee_score(review_scores);
-                let replaceability_score =
-                    calculate_replaceability_score(reviews_by_employee.get(employee_id).unwrap());
+                let replaceability_score = calculate_replaceability_score(
+                    reviews_by_employee.get(employee_id).unwrap(),
+                    &conn,
+                    organzation_id.clone(),
+                )
+                .await;
                 scores_to_insert.push(InsertEmployeeScore {
                     organization_id: review_scores[0].organization_id.clone(),
                     employee_id: employee_id.clone(),

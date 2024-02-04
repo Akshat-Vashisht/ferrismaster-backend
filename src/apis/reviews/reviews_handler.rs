@@ -26,14 +26,12 @@ pub async fn reviews_add(
 
     let query_result = sqlx::query_as!(
         ProjectReview,
-        "INSERT INTO project_reviews (id, organization_id, submitted_by, employee_name, project_name, project_description, project_size, status, schema_id, responses, submitted_at) VALUES ($1,$2,$3,$4,$5,$6, $7, $8, $9, $10, $11) RETURNING *",
+        "INSERT INTO project_reviews (id, organization_id, submitted_by, employee_name, project_id, status, schema_id, responses, submitted_at) VALUES ($1,$2,$3,$4,$5,$6, $7, $8, $9) RETURNING *",
         review_id,
         user.organization_id,
         user.id,
         employee_name,
-        body.project_name,
-        body.project_description,
-        body.project_size,
+        body.project_id,
         "SUBMITTED",
         body.schema_id,
         body.responses,
@@ -72,14 +70,12 @@ pub async fn add_manager_review_request(
     let employee_name = user.first_name.to_string() + " " + &user.last_name;
     let query_result = sqlx::query_as!(
         ProjectReview,
-        "INSERT INTO project_reviews (id, organization_id, submitted_by, employee_name, project_name, project_description, project_size, status, schema_id, responses , original_review_id ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *",
+        "INSERT INTO project_reviews (id, organization_id, submitted_by, employee_name, project_id, status, schema_id, responses , original_review_id ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *",
         review_id,
         user.organization_id,
         user.manager_id,
         employee_name,
-        body.project_name,
-        body.project_description,
-        body.project_size,
+        body.project_id,
         "REQUESTED",
         schema_id,
         responses,
