@@ -1,6 +1,7 @@
 use crate::apis::compensation::compensation_routes;
 use crate::apis::goals::goals_routes;
 use crate::apis::organizations::organization_routes;
+use crate::apis::projects::projects_routes;
 use crate::apis::reviews::reviews_routes;
 use crate::apis::scoring::scoring_routes;
 use crate::apis::user::user_routes;
@@ -24,4 +25,5 @@ pub fn configure(state: AppState) -> Router {
         .nest("/apis/reviews", reviews_routes::reviews_routes(&state))
         .nest("/apis/scoring", scoring_routes::scoring_routes(&state))
         .nest("/apis/user", user_routes::user_routes(&state))
+        .nest("/apis/projects", projects_routes::projects_routes(&state))
 }

@@ -8,6 +8,7 @@ pub mod apis {
     pub mod compensation;
     pub mod goals;
     pub mod organizations;
+    pub mod projects;
     pub mod reviews;
     pub mod scoring;
     pub mod user;

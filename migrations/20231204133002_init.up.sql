@@ -23,6 +23,15 @@ CREATE TABLE IF NOT EXISTS users (
   PRIMARY KEY (organization_id, id)
 );
 
+CREATE TABLE IF NOT EXISTS projects (
+	  id VARCHAR(255),
+	  name VARCHAR(255) NOT NULL,
+	  description VARCHAR(1024) NOT NULL,
+	  size INT NOT NULL,
+    organization_id VARCHAR(255) NOT NULL,
+	  PRIMARY KEY(id)
+);
+
 CREATE TABLE IF NOT EXISTS project_reviews (
   id VARCHAR(255),
   organization_id VARCHAR(255),
