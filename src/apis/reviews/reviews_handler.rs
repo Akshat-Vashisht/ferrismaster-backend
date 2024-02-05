@@ -99,7 +99,7 @@ pub async fn reviews_get(
     let query_result = sqlx::query_as!(
         ProjectReviewWithProjectName,
         "SELECT pr.id, pr.organization_id, pr.submitted_by, pr.employee_name, pr.project_id, pr.status, pr.schema_id,
-        pr.responses, pr.original_review_id, pr.created_at, pr.submitted_at, projects.name, projects.size, projects.description
+        pr.responses, pr.original_review_id, pr.created_at, pr.submitted_at, projects.name as project_name, projects.size as project_size, projects.description as project_description
         FROM project_reviews as pr LEFT JOIN projects on pr.project_id = projects.id WHERE 
         pr.submitted_by = $1",
         user_id
