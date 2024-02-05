@@ -14,6 +14,8 @@ use serde_json::json;
 use sqlx::{PgPool, Pool, Postgres};
 use uuid::Uuid;
 
+use super::reviews_model::ProjectReviewWithProjectName;
+
 pub async fn reviews_add(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
@@ -95,8 +97,11 @@ pub async fn reviews_get(
     let conn = state.db_pool;
     let user_id = user.id;
     let query_result = sqlx::query_as!(
-        ProjectReview,
-        "SELECT * FROM project_reviews WHERE submitted_by = $1",
+        ProjectReviewWithProjectName,
+        "SELECT pr.id, pr.organization_id, pr.submitted_by, pr.employee_name, pr.project_id, pr.status, pr.schema_id,
+        pr.responses, pr.original_review_id, pr.created_at, pr.submitted_at, projects.name, projects.size, projects.description
+        FROM project_reviews as pr LEFT JOIN projects on pr.project_id = projects.id WHERE 
+        pr.submitted_by = $1",
         user_id
     )
     .fetch_all(&conn)
@@ -115,8 +120,8 @@ pub async fn reviews_get(
         ));
     }
 
-    let mut requested_reviews: Vec<ProjectReview> = vec![];
-    let mut completed_reviews: Vec<ProjectReview> = vec![];
+    let mut requested_reviews: Vec<ProjectReviewWithProjectName> = vec![];
+    let mut completed_reviews: Vec<ProjectReviewWithProjectName> = vec![];
     for review in reviews.iter() {
         match review.status.as_str() {
             "SUBMITTED" => completed_reviews.push(review.clone()),

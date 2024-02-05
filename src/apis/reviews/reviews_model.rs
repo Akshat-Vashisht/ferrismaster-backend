@@ -23,10 +23,28 @@ pub struct ProjectReview {
     pub submitted_at: Option<NaiveDateTime>,
 }
 
+#[derive(Serialize, Deserialize, Clone)]
+pub struct ProjectReviewWithProjectName {
+    pub id: String,
+    pub organization_id: String,
+    pub submitted_by: String,
+    pub employee_name: String,
+    pub project_id: String,
+    pub name: String,
+    pub description: String,
+    pub size: i32,
+    pub status: String,
+    pub schema_id: String,
+    pub responses: serde_json::Value,
+    pub original_review_id: Option<String>,
+    pub created_at: NaiveDateTime,
+    pub submitted_at: Option<NaiveDateTime>,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct GetReviewsResponse {
-    pub completed_reviews: Vec<ProjectReview>,
-    pub requested_reviews: Vec<ProjectReview>,
+    pub completed_reviews: Vec<ProjectReviewWithProjectName>,
+    pub requested_reviews: Vec<ProjectReviewWithProjectName>,
 }
 
 #[derive(Serialize, Deserialize)]
