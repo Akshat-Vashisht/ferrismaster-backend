@@ -27,6 +27,8 @@ pub struct ProjectReviewScore {
     pub employee_review_id: String,
     pub manager_review_id: String,
     pub score: f64,
+    pub project_name: String,
+    pub project_description: String,
     pub project_size: i32,
     pub created_at: NaiveDateTime,
 }
@@ -38,6 +40,8 @@ pub struct InsertProjectReviewScore<'a> {
     pub employee_review_id: &'a str,
     pub manager_review_id: &'a str,
     pub score: f64,
+    pub project_name: String,
+    pub project_description: String,
     pub project_size: i32,
 }
 
@@ -76,6 +80,8 @@ pub struct PerformanceUser {
 pub struct ReviewSummary {
     pub review_id: String,
     pub employee_score_impact: f64,
+    pub project_name: String,
+    pub project_description: String,
     pub score: f64,
     pub submitted_at: chrono::NaiveDateTime,
 }

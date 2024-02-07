@@ -109,6 +109,8 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
                             employee_review_id: &employee_review.id,
                             manager_review_id: &manager_review.id,
                             score: employee_score,
+                            project_name: project.name.clone(),
+                            project_description: project.description.clone(),
                             project_size: project.size,
                             organization_id: &employee_review.organization_id,
                             user_id: &employee_review.submitted_by,
@@ -122,6 +124,8 @@ pub async fn add_score_for_completed_reviews(State(state): State<AppState>) -> i
                             employee_review_id: &employee_review.id,
                             manager_review_id: &manager_review.id,
                             score: manager_score,
+                            project_name: project.name,
+                            project_description: project.description,
                             project_size: project.size,
                             organization_id: &employee_review.organization_id,
                             user_id: &manager_review.submitted_by,
@@ -155,12 +159,14 @@ async fn insert_review_score(
 ) -> Result<Vec<ProjectReviewScore>, sqlx::Error> {
     sqlx::query_as!(
         ProjectReviewScore,
-        "INSERT INTO project_review_scores VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+        "INSERT INTO project_review_scores VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
         item.organization_id,
         item.user_id,
         item.employee_review_id,
         item.manager_review_id,
         item.score,
+        item.project_name,
+        item.project_description,
         item.project_size,
     )
     .fetch_all(&conn)
@@ -278,7 +284,7 @@ pub async fn fetch_employee_review_scores(
         "
         SELECT 
                prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
-               prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size, prs.created_at AS prs_created_at, er.id AS er_id, er.organization_id AS er_organization_id, er.submitted_by AS er_submitted_by, er.employee_name AS er_employee_name, er.project_id AS er_project_id, er.status AS er_status, er.schema_id AS er_schema_id, er.responses AS er_responses, er.original_review_id AS er_original_review_id, er.created_at AS er_created_at, er.submitted_at AS er_submitted_at, mr.id AS mr_id, mr.organization_id AS mr_organization_id, mr.submitted_by AS mr_submitted_by, mr.employee_name AS mr_employee_name, mr.project_id AS mr_project_id, mr.status AS mr_status, mr.schema_id AS mr_schema_id, mr.responses AS mr_responses, mr.original_review_id AS mr_original_review_id, mr.created_at AS mr_created_at, mr.submitted_at AS mr_submitted_at
+               prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_name AS prs_project_name, prs.project_description AS prs_project_description , prs.project_size AS prs_project_size, prs.created_at AS prs_created_at, er.id AS er_id, er.organization_id AS er_organization_id, er.submitted_by AS er_submitted_by, er.employee_name AS er_employee_name, er.project_id AS er_project_id, er.status AS er_status, er.schema_id AS er_schema_id, er.responses AS er_responses, er.original_review_id AS er_original_review_id, er.created_at AS er_created_at, er.submitted_at AS er_submitted_at, mr.id AS mr_id, mr.organization_id AS mr_organization_id, mr.submitted_by AS mr_submitted_by, mr.employee_name AS mr_employee_name, mr.project_id AS mr_project_id, mr.status AS mr_status, mr.schema_id AS mr_schema_id, mr.responses AS mr_responses, mr.original_review_id AS mr_original_review_id, mr.created_at AS mr_created_at, mr.submitted_at AS mr_submitted_at
         FROM project_review_scores prs
         LEFT JOIN project_reviews er ON prs.employee_review_id = er.id
         LEFT JOIN project_reviews mr ON prs.manager_review_id = mr.id
@@ -296,6 +302,8 @@ pub async fn fetch_employee_review_scores(
             employee_review_id: record.prs_employee_review_id,
             manager_review_id: record.prs_manager_review_id,
             score: record.prs_score,
+            project_name: record.prs_project_name,
+            project_description: record.prs_project_description,
             project_size: record.prs_project_size,
             created_at: record.prs_created_at,
         };
@@ -517,8 +525,7 @@ async fn fetch_summary_data(
             u.id AS user_id, u.first_name, u.last_name, u.email, u.organization_id AS u_organization_id,
             u.role, u.title, u.manager_id, u.created_at AS u_created_at,
             prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
-            prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size,
-            prs.created_at AS prs_created_at,
+            prs.manager_review_id AS prs_manager_review_id, prs.project_name AS prs_project_name, prs.project_description AS prs_project_description, prs.project_size AS prs_project_size , prs.score AS prs_score, prs.created_at AS prs_created_at,
             es.organization_id AS es_organization_id, es.employee_id AS es_employee_id, es.score AS es_score,
             es.replaceability_score AS es_replaceability_score, es.updated_at AS es_updated_at, es.created_at AS es_created_at
         FROM 
@@ -559,6 +566,8 @@ async fn fetch_summary_data(
             employee_review_id: record.prs_employee_review_id,
             manager_review_id: record.prs_manager_review_id,
             score: record.prs_score,
+            project_name: record.prs_project_name,
+            project_description: record.prs_project_description,
             project_size: record.prs_project_size,
             created_at: record.prs_created_at,
         };
@@ -663,6 +672,8 @@ fn calculate_summary(review_scores: &[ProjectReviewScore]) -> Vec<ProjectSizeRev
                         employee_score_impact: (weighted_score / all_weighted_total).round_two(),
                         score: (review_score.score).round_two(),
                         submitted_at: review_score.created_at,
+                        project_name: review_score.project_name.clone(),
+                        project_description: review_score.project_description.clone(),
                     }
                 })
                 .collect();
@@ -687,13 +698,12 @@ async fn fetch_direct_report_summary_data(
     user_id: String,
 ) -> Result<Vec<(PerformanceUser, ProjectReviewScore, EmployeeScore)>, sqlx::Error> {
     let query_result = sqlx::query!(
-        r"
+        r#"
         SELECT
             u.id AS user_id, u.first_name, u.last_name, u.email, u.organization_id AS u_organization_id,
-            u.role, u.title, u.manager_id, u.created_at AS u_created_at,
+            u.role, u.title, u.manager_id as "manager_id?", u.created_at AS u_created_at,
             prs.organization_id AS prs_organization_id, prs.user_id AS prs_user_id, prs.employee_review_id AS prs_employee_review_id,
-            prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_size AS prs_project_size,
-            prs.created_at AS prs_created_at,
+            prs.manager_review_id AS prs_manager_review_id, prs.score AS prs_score, prs.project_name AS prs_project_name , prs.project_description AS prs_project_description , prs.project_size AS prs_project_size, prs.created_at AS prs_created_at,
             es.organization_id AS es_organization_id, es.employee_id AS es_employee_id, es.score AS es_score,
             es.replaceability_score AS es_replaceability_score, es.updated_at AS es_updated_at, es.created_at AS es_created_at
         FROM 
@@ -703,7 +713,7 @@ async fn fetch_direct_report_summary_data(
         WHERE
             u.organization_id = $1
             AND u.manager_id = $2
-        "
+        "#
         ,
         organization_id,
         user_id,
@@ -731,6 +741,8 @@ async fn fetch_direct_report_summary_data(
             employee_review_id: record.prs_employee_review_id,
             manager_review_id: record.prs_manager_review_id,
             score: record.prs_score,
+            project_name: record.prs_project_name,
+            project_description: record.prs_project_description,
             project_size: record.prs_project_size,
             created_at: record.prs_created_at,
         };

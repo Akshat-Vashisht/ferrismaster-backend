@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS project_review_scores (
   employee_review_id VARCHAR(255) NOT NULL,
   manager_review_id VARCHAR(255) NOT NULL,
   score FLOAT NOT NULL,
+  project_name VARCHAR(255) NOT NULL,
+  project_description VARCHAR(255) NOT NULL,
   project_size INT NOT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
   PRIMARY KEY (user_id, employee_review_id, manager_review_id)
