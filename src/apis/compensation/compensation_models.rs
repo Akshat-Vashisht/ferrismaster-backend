@@ -36,6 +36,8 @@ pub struct CompensationResponse {
 
 #[derive(Serialize, Deserialize)]
 pub struct BudgetData {
+    pub role: String,
+    pub title: Option<String>,
     pub email: String,
     pub first_name: String,
     pub last_name: String,

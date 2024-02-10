@@ -405,6 +405,8 @@ pub async fn get_budget_data(
                             )
                         });
                     return BudgetData {
+                        role: user.role.clone(),
+                        title: user.title.clone(),
                         email: user.email.clone(),
                         first_name: user.first_name.clone(),
                         last_name: user.last_name.clone(),
