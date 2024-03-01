@@ -11,7 +11,7 @@ use crate::apis::compensation::compensation_models::{
 };
 use crate::apis::scoring::scoring_model::EmployeeScore;
 use crate::apis::user::user_handler::fetch_user_by_id;
-use crate::apis::user::user_model::User;
+use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 
 use statrs::distribution::ContinuousCDF;
@@ -383,7 +383,8 @@ pub async fn get_budget_data(
 ) -> impl IntoResponse {
     let conn = state.db_pool;
     let organization_id = user.organization_id;
-    if user.role != "Admin" && user.role != "System Admin" {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Admin {
         return Err((
             StatusCode::UNAUTHORIZED,
             Json(json!({"Description":"Only system admin or admin can access"})),

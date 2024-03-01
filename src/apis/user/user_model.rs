@@ -1,4 +1,5 @@
 use chrono::NaiveDateTime;
+use derive_more::Display;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize, sqlx::FromRow, Serialize, Clone)]
@@ -62,4 +63,28 @@ pub struct UserData {
 pub struct UserResponse {
     pub status: String,
     pub data: UserData,
+}
+
+#[derive(Debug, Display, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum UserRole {
+    #[display(fmt = "Employee")]
+    Employee,
+
+    #[display(fmt = "Manager")]
+    Manager,
+
+    #[display(fmt = "Admin")]
+    Admin,
+}
+
+impl Into<UserRole> for std::string::String {
+    fn into(self) -> UserRole {
+        match self.as_str() {
+            "Employee" => UserRole::Employee,
+            "Manager" => UserRole::Manager,
+            "Admin" => UserRole::Admin,
+            // By default he would be given the User(Employee) Role
+            _ => UserRole::Employee,
+        }
+    }
 }

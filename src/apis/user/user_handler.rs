@@ -12,7 +12,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use crate::apis::user::user_model::{
-    FilteredUser, LoginUserSchema, RegisterUserSchema, TokenClaims, User,
+    FilteredUser, LoginUserSchema, RegisterUserSchema, TokenClaims, User, UserRole,
 };
 use crate::AppState;
 
@@ -57,6 +57,7 @@ pub async fn register_user_handler(
         })
         .map(|hash| hash.to_string())?;
 
+    let user_role: UserRole = body.role.into();
     let uuid = uuid::Uuid::new_v4().to_string();
     let user = sqlx::query_as!(
         User,
@@ -66,7 +67,7 @@ pub async fn register_user_handler(
         body.last_name,
         body.email.to_ascii_lowercase(),
         hashed_password,
-        body.role,
+        user_role.to_string(),
         body.title,
         body.manager_id,
         body.organization_id

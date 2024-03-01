@@ -9,6 +9,7 @@ argon2 = "0.5.2"
 axum = "0.7.3"
 axum-extra = { version = "0.9.1", features = ["cookie"] }
 chrono = { version = "0.4.31", features = ["serde"] }
+derive_more = "0.99.17"
 dotenv = "0.15.0"
 jsonwebtoken = "9.2.0"
 log = "0.4.20"
