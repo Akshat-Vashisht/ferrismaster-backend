@@ -7,6 +7,8 @@ pub struct OrganizationProject {
     pub description: String,
     pub size: i32,
     pub organization_id: String,
+    pub created_by_id: String,
+    pub created_by_full_name: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -22,4 +24,6 @@ pub struct InsertOrganizationProject<'a> {
     pub description: &'a str,
     pub organization_id: &'a str,
     pub size: &'a i32,
+    pub created_by_id: &'a str,
+    pub created_by_full_name: &'a str,
 }

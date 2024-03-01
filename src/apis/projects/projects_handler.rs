@@ -44,12 +44,16 @@ pub async fn add_project(
     let conn = state.db_pool;
     let id = &Uuid::new_v4().to_string();
     let organization_id = &user.organization_id;
+    let created_by_id = &user.id;
+    let created_by = user.first_name + " " + &user.last_name;
     let insert_project_req = InsertOrganizationProject {
         id,
         organization_id,
         name: &body.name,
         description: &body.description,
         size: &body.size,
+        created_by_id,
+        created_by_full_name: &created_by,
     };
 
     let result = insert_project(&conn, insert_project_req).await;
@@ -88,7 +92,7 @@ pub async fn fetch_projects(
     sqlx::query_as!(
         OrganizationProject,
         "SELECT * FROM PROJECTS WHERE organization_id = $1",
-        organization_id
+        organization_id,
     )
     .fetch_all(conn)
     .await
@@ -100,12 +104,14 @@ pub async fn insert_project(
 ) -> Result<OrganizationProject, sqlx::Error> {
     sqlx::query_as!(
         OrganizationProject,
-        "INSERT INTO projects VALUES ($1, $2, $3, $4, $5) RETURNING *",
+        "INSERT INTO projects VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
         item.id,
         item.name,
         item.description,
         item.size,
-        item.organization_id
+        item.organization_id,
+        item.created_by_id,
+        item.created_by_full_name
     )
     .fetch_one(conn)
     .await

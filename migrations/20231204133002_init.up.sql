@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS projects (
 	  description VARCHAR(1024) NOT NULL,
 	  size INT NOT NULL,
     organization_id VARCHAR(255) NOT NULL,
+    created_by_id VARCHAR(255) NOT NULL,
+    created_by_full_name VARCHAR(255) NOT NULL,
 	  PRIMARY KEY(id)
 );
 
