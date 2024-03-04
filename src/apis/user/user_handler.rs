@@ -218,3 +218,43 @@ pub async fn get_user_by_id(
 pub async fn fetch_user_info(Extension(user): Extension<User>) -> impl IntoResponse {
     Json(json!({"user_data":filter_user_record(&user)}))
 }
+
+pub async fn get_all_users(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Admin {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only system admin or admin can access"})),
+        ));
+    }
+    let organization_id = &user.organization_id;
+    let query_result = fetch_all_users(&conn, organization_id).await;
+    match query_result {
+        Ok(users) => {
+            let data: Vec<FilteredUser> =
+                users.iter().map(|user| filter_user_record(&user)).collect();
+            Ok(Json(json!({"Data":data})))
+        }
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
+    }
+}
+
+pub async fn fetch_all_users(
+    conn: &PgPool,
+    organization_id: &str,
+) -> Result<Vec<User>, sqlx::Error> {
+    sqlx::query_as!(
+        User,
+        "SELECT * FROM users WHERE organization_id = $1",
+        organization_id
+    )
+    .fetch_all(conn)
+    .await
+}
