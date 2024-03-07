@@ -713,6 +713,7 @@ async fn fetch_direct_report_summary_data(
         WHERE
             u.organization_id = $1
             AND u.manager_id = $2
+            AND prs.organization_id IS NOT NULL
         "#
         ,
         organization_id,
