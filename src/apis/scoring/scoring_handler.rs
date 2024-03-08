@@ -16,7 +16,7 @@ use crate::apis::scoring::scoring_model::{
     EmployeeScore, InsertEmployeeScore, InsertProjectReviewScore, PerformanceSummary,
     PerformanceUser, ProjectReviewScore, ProjectSizeReviewSummary, ReviewSummary, TestModel,
 };
-use crate::apis::user::user_model::User;
+use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 
 const EXISTENTIAL_WEIGHT: f64 = 20.0;
@@ -402,6 +402,13 @@ pub async fn update_employee_scores(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
 ) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Manager {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only manager can access"})),
+        ));
+    }
     let conn = state.db_pool;
     let organzation_id = user.organization_id;
     let employee_review_scores = fetch_employee_review_scores(conn.clone()).await;
@@ -590,6 +597,13 @@ pub async fn get_performance_summary(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
 ) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Employee {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only employee can access"})),
+        ));
+    }
     let conn = state.db_pool;
     let organization_id = user.organization_id;
     let user_id = user.id;
@@ -767,6 +781,13 @@ pub async fn get_direct_report_summary(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
 ) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Manager {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only manager can access"})),
+        ));
+    }
     let conn = state.db_pool;
     let organization_id = user.organization_id;
     let user_id = user.id;

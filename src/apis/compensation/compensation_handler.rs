@@ -20,6 +20,13 @@ pub async fn get_compensation(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
 ) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Manager && user_role != UserRole::Employee {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only employee or manager can access"})),
+        ));
+    }
     let conn = state.db_pool;
     let organization_id = user.organization_id;
     let result = fetch_compensation_for_org(&conn, organization_id.clone()).await;
