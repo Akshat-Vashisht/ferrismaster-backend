@@ -236,20 +236,18 @@ pub async fn fetch_review_by_id(
     .await
 }
 
-pub async fn fetch_projects_admin(
+pub async fn reviews_get_admin(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
 ) -> impl IntoResponse {
     let user_role: UserRole = user.role.into();
-    if user_role != UserRole::Admin{
-        todo!();
-        // return Err((
-        //     StatusCode::UNAUTHORIZED,
-        //     Json(json!({"Description":"Only employee or manager can access"})),
-        // ));
+    if user_role != UserRole::Admin {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only admin can access"})),
+        ));
     }
     let conn = state.db_pool;
-    let user_id = user.id;
     let query_result = sqlx::query_as!(
         ProjectReviewWithProjectName,
         "SELECT pr.id, pr.organization_id, pr.submitted_by, pr.employee_name, pr.project_id, pr.status, pr.schema_id,
@@ -258,5 +256,32 @@ pub async fn fetch_projects_admin(
     )
     .fetch_all(&conn)
     .await;
-    todo!()
+    if query_result.is_err() {
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": "Failed to get values from the database"})),
+        ));
+    }
+    let reviews = query_result.unwrap();
+    if reviews.is_empty() {
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({"Description": "No values in the database"})),
+        ));
+    }
+
+    let mut requested_reviews: Vec<ProjectReviewWithProjectName> = vec![];
+    let mut completed_reviews: Vec<ProjectReviewWithProjectName> = vec![];
+    for review in reviews.iter() {
+        match review.status.to_owned().unwrap_or_default().as_str() {
+            "SUBMITTED" => completed_reviews.push(review.clone()),
+            "REQUESTED" => requested_reviews.push(review.clone()),
+            _ => continue,
+        }
+    }
+    let reviews = GetReviewsResponse {
+        completed_reviews,
+        requested_reviews,
+    };
+    Ok(Json(json!(reviews)))
 }
