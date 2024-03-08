@@ -235,8 +235,7 @@ pub async fn get_all_users(
     let query_result = fetch_all_users(&conn, organization_id).await;
     match query_result {
         Ok(users) => {
-            let data: Vec<FilteredUser> =
-                users.iter().map(|user| filter_user_record(&user)).collect();
+            let data: Vec<FilteredUser> = users.iter().map(filter_user_record).collect();
             Ok(Json(json!({"Data":data})))
         }
         Err(e) => Err((

@@ -77,9 +77,9 @@ pub enum UserRole {
     Admin,
 }
 
-impl Into<UserRole> for std::string::String {
-    fn into(self) -> UserRole {
-        match self.as_str() {
+impl From<std::string::String> for UserRole {
+    fn from(val: std::string::String) -> Self {
+        match val.as_str() {
             "Employee" => UserRole::Employee,
             "Manager" => UserRole::Manager,
             "Admin" => UserRole::Admin,
