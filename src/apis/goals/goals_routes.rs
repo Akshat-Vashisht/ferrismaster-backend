@@ -7,7 +7,7 @@ pub fn organization_goal_routes(state: &AppState) -> Router {
             "/",
             get(goals_handler::get_goals).post(goals_handler::add_goal),
         )
-        .route("/:goal_id", get(goals_handler::get_goal_by_id))
+        // .route("/:goal_id", get(goals_handler::get_goal_by_id))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state.clone())
 }

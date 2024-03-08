@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::apis::goals::goals_model::{
     CreateGoalRequest, InsertOrganizationGoal, OrganizationGoal,
 };
-use crate::apis::user::user_model::User;
+use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 
 pub async fn get_goals(
@@ -43,6 +43,13 @@ pub async fn add_goal(
     Extension(user): Extension<User>,
     Json(body): Json<CreateGoalRequest>,
 ) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Admin {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only admin can access"})),
+        ));
+    }
     let conn = state.db_pool;
     let organization_id = &user.organization_id;
     let id = &Uuid::new_v4().to_string();

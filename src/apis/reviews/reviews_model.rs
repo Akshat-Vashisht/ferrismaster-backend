@@ -1,3 +1,4 @@
+use axum::http::header::OccupiedEntry;
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
@@ -25,19 +26,19 @@ pub struct ProjectReview {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ProjectReviewWithProjectName {
-    pub id: String,
-    pub organization_id: String,
-    pub submitted_by: String,
-    pub employee_name: String,
-    pub project_id: String,
-    pub project_name: String,
-    pub project_description: String,
+    pub id: Option<String>,
+    pub organization_id: Option<String>,
+    pub submitted_by: Option<String>,
+    pub employee_name: Option<String>,
+    pub project_id: Option<String>,
+    pub project_name: Option<String>,
+    pub project_description: Option<String>,
     pub project_size: i32,
-    pub status: String,
-    pub schema_id: String,
+    pub status: Option<String>,
+    pub schema_id: Option<String>,
     pub responses: serde_json::Value,
     pub original_review_id: Option<String>,
-    pub created_at: NaiveDateTime,
+    pub created_at: Option<NaiveDateTime>,
     pub submitted_at: Option<NaiveDateTime>,
 }
 

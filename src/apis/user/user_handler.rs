@@ -228,7 +228,7 @@ pub async fn get_all_users(
     if user_role != UserRole::Admin {
         return Err((
             StatusCode::UNAUTHORIZED,
-            Json(json!({"Description":"Only system admin or admin can access"})),
+            Json(json!({"Description":"Only admin can access"})),
         ));
     }
     let organization_id = &user.organization_id;

@@ -1,7 +1,7 @@
 use crate::apis::reviews::reviews_model::{
     CreateReviewRequest, GetReviewsResponse, ManagerResponseModel, ProjectReview,
 };
-use crate::apis::user::user_model::User;
+use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 use axum::http::StatusCode;
 use axum::{
@@ -94,6 +94,13 @@ pub async fn reviews_get(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
 ) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Employee && user_role != UserRole::Manager {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only employee or manager can access"})),
+        ));
+    }
     let conn = state.db_pool;
     let user_id = user.id;
     let query_result = sqlx::query_as!(
@@ -123,7 +130,7 @@ pub async fn reviews_get(
     let mut requested_reviews: Vec<ProjectReviewWithProjectName> = vec![];
     let mut completed_reviews: Vec<ProjectReviewWithProjectName> = vec![];
     for review in reviews.iter() {
-        match review.status.as_str() {
+        match review.status.to_owned().unwrap_or_default().as_str() {
             "SUBMITTED" => completed_reviews.push(review.clone()),
             "REQUESTED" => requested_reviews.push(review.clone()),
             _ => continue,
@@ -227,4 +234,29 @@ pub async fn fetch_review_by_id(
     )
     .fetch_all(&conn)
     .await
+}
+
+pub async fn fetch_projects_admin(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Admin{
+        todo!();
+        // return Err((
+        //     StatusCode::UNAUTHORIZED,
+        //     Json(json!({"Description":"Only employee or manager can access"})),
+        // ));
+    }
+    let conn = state.db_pool;
+    let user_id = user.id;
+    let query_result = sqlx::query_as!(
+        ProjectReviewWithProjectName,
+        "SELECT pr.id, pr.organization_id, pr.submitted_by, pr.employee_name, pr.project_id, pr.status, pr.schema_id,
+        pr.responses, pr.original_review_id, pr.created_at, pr.submitted_at, projects.name as project_name, projects.size as project_size, projects.description as project_description
+        FROM project_reviews as pr LEFT JOIN projects on pr.project_id = projects.id",
+    )
+    .fetch_all(&conn)
+    .await;
+    todo!()
 }

@@ -7,7 +7,7 @@ pub fn projects_routes(state: &AppState) -> Router {
             "/",
             get(projects_handler::get_projects).post(projects_handler::add_project),
         )
-        .route("/:project_id", get(projects_handler::get_project_by_id))
+        // .route("/:project_id", get(projects_handler::get_project_by_id))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth))
         .with_state(state.clone())
 }

@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::apis::projects::projects_model::{CreateProjectRequest, OrganizationProject};
-use crate::apis::user::user_model::User;
+use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 
 use super::projects_model::InsertOrganizationProject;
@@ -41,6 +41,13 @@ pub async fn add_project(
     Extension(user): Extension<User>,
     Json(body): Json<CreateProjectRequest>,
 ) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Manager {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only manager can access"})),
+        ));
+    }
     let conn = state.db_pool;
     let id = &Uuid::new_v4().to_string();
     let organization_id = &user.organization_id;
