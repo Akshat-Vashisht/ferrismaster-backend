@@ -1,5 +1,9 @@
 use crate::{apis::reviews::reviews_handler, jwt_auth::auth, AppState};
-use axum::{middleware, routing::get, Router};
+use axum::{
+    middleware,
+    routing::{get, post},
+    Router,
+};
 
 pub fn reviews_routes(state: &AppState) -> Router {
     Router::new()
