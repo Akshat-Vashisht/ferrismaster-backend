@@ -1,6 +1,7 @@
 use crate::apis::reviews::reviews_model::{
     CreateReviewRequest, GetReviewsResponse, ManagerResponseModel, ProjectReview,
 };
+use crate::apis::user::user_handler::fetch_user_by_id;
 use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 use axum::http::StatusCode;
@@ -14,7 +15,7 @@ use serde_json::json;
 use sqlx::{PgPool, Pool, Postgres};
 use uuid::Uuid;
 
-use super::reviews_model::ProjectReviewWithProjectName;
+use super::reviews_model::{ProjectReviewWithProjectName, ProjectReviewWithProjectNameForAdmin};
 
 pub async fn reviews_add(
     State(state): State<AppState>,
@@ -277,18 +278,36 @@ pub async fn reviews_get_admin(
         ));
     }
 
-    let mut requested_reviews: Vec<ProjectReviewWithProjectName> = vec![];
-    let mut completed_reviews: Vec<ProjectReviewWithProjectName> = vec![];
-    for review in reviews.iter() {
-        match review.status.to_owned().unwrap_or_default().as_str() {
-            "SUBMITTED" => completed_reviews.push(review.clone()),
-            "REQUESTED" => requested_reviews.push(review.clone()),
-            _ => continue,
-        }
-    }
-    let reviews = GetReviewsResponse {
-        completed_reviews,
-        requested_reviews,
-    };
-    Ok(Json(json!(reviews)))
+    let result: Vec<ProjectReviewWithProjectNameForAdmin> = reviews
+        .iter()
+        .filter(|review| review.original_review_id.is_none())
+        .map(|user_review| {
+            let counter_review = reviews
+                .iter()
+                .find(|&r| r.original_review_id == user_review.id)
+                .cloned();
+            let new_review = ProjectReviewWithProjectNameForAdmin {
+                id: user_review.id.clone(),
+                organization_id: user_review.organization_id.clone(),
+                submitted_by: user_review.submitted_by.clone(),
+                employee_name: user_review.employee_name.clone(),
+                project_id: user_review.project_id.clone(),
+                project_name: user_review.project_name.clone(),
+                project_description: user_review.project_description.clone(),
+                project_size: user_review.project_size,
+                status: user_review.status.clone(),
+                schema_id: user_review.schema_id.clone(),
+                responses: user_review.responses.clone(),
+                counter_responses: counter_review
+                    .map_or_else(|| json!({}), |r| r.responses.clone()),
+                original_review_id: user_review.original_review_id.clone(),
+                created_at: user_review.created_at.clone(),
+                submitted_at: user_review.submitted_at.clone(),
+            };
+
+            new_review
+        })
+        .collect();
+
+    Ok(Json(json!(result)))
 }
