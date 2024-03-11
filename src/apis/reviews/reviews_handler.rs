@@ -21,6 +21,13 @@ pub async fn reviews_add(
     Extension(user): Extension<User>,
     Json(body): Json<CreateReviewRequest>,
 ) -> impl IntoResponse {
+    let user_role: UserRole = user.role.clone().into();
+    if user_role != UserRole::Employee {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only employee can access"})),
+        ));
+    }
     let conn: Pool<Postgres> = state.db_pool;
     let submitted_at = &Utc::now().naive_utc();
     let review_id = &Uuid::new_v4().to_string();
@@ -46,7 +53,7 @@ pub async fn reviews_add(
         add_manager_review_request(&conn, user, &body, &manager_schema_id, review_id).await;
     match query_result {
         Ok(review) => Ok(Json(
-            json!({"User data":review , "Manager Data": manager_review_request_result}),
+            json!({"User Data":review , "Manager Data": manager_review_request_result}),
         )),
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
