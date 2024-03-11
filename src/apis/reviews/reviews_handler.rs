@@ -293,7 +293,7 @@ pub async fn reviews_get_admin(
                 project_id: user_review.project_id.clone(),
                 project_name: user_review.project_name.clone(),
                 project_description: user_review.project_description.clone(),
-                project_size: user_review.project_size,
+                project_size: user_review.project_size.unwrap(),
                 status: user_review.status.clone(),
                 schema_id: user_review.schema_id.clone(),
                 responses: user_review.responses.clone(),

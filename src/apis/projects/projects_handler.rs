@@ -6,6 +6,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::apis::goals::goals_handler::fetch_goal_by_id;
 use crate::apis::projects::projects_model::{CreateProjectRequest, OrganizationProject};
 use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
@@ -53,6 +54,9 @@ pub async fn add_project(
     let organization_id = &user.organization_id;
     let created_by_id = &user.id;
     let created_by = user.first_name + " " + &user.last_name;
+    let goal = fetch_goal_by_id(&conn, organization_id.to_string(), body.goal_id.clone())
+        .await
+        .unwrap();
     let insert_project_req = InsertOrganizationProject {
         id,
         organization_id,
@@ -61,6 +65,8 @@ pub async fn add_project(
         size: &body.size,
         created_by_id,
         created_by_full_name: &created_by,
+        goal_id: &body.goal_id,
+        goal_name: &goal.name,
     };
 
     let result = insert_project(&conn, insert_project_req).await;
@@ -111,14 +117,16 @@ pub async fn insert_project(
 ) -> Result<OrganizationProject, sqlx::Error> {
     sqlx::query_as!(
         OrganizationProject,
-        "INSERT INTO projects VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
+        "INSERT INTO projects VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
         item.id,
         item.name,
         item.description,
         item.size,
         item.organization_id,
         item.created_by_id,
-        item.created_by_full_name
+        item.created_by_full_name,
+        item.goal_id,
+        item.goal_name,
     )
     .fetch_one(conn)
     .await

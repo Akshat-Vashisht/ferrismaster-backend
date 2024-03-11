@@ -32,7 +32,7 @@ pub struct ProjectReviewWithProjectName {
     pub project_id: Option<String>,
     pub project_name: Option<String>,
     pub project_description: Option<String>,
-    pub project_size: i32,
+    pub project_size: Option<i32>,
     pub status: Option<String>,
     pub schema_id: Option<String>,
     pub responses: serde_json::Value,
