@@ -1,7 +1,6 @@
 use crate::apis::reviews::reviews_model::{
     CreateReviewRequest, GetReviewsResponse, ManagerResponseModel, ProjectReview,
 };
-use crate::apis::user::user_handler::fetch_user_by_id;
 use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 use axum::http::StatusCode;
@@ -286,7 +285,7 @@ pub async fn reviews_get_admin(
                 .iter()
                 .find(|&r| r.original_review_id == user_review.id)
                 .cloned();
-            let new_review = ProjectReviewWithProjectNameForAdmin {
+            ProjectReviewWithProjectNameForAdmin {
                 id: user_review.id.clone(),
                 organization_id: user_review.organization_id.clone(),
                 submitted_by: user_review.submitted_by.clone(),
@@ -301,11 +300,9 @@ pub async fn reviews_get_admin(
                 counter_responses: counter_review
                     .map_or_else(|| json!({}), |r| r.responses.clone()),
                 original_review_id: user_review.original_review_id.clone(),
-                created_at: user_review.created_at.clone(),
-                submitted_at: user_review.submitted_at.clone(),
-            };
-
-            new_review
+                created_at: user_review.created_at,
+                submitted_at: user_review.submitted_at,
+            }
         })
         .collect();
 
