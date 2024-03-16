@@ -21,6 +21,17 @@ pub struct TestModel {
 }
 
 #[derive(Serialize, Deserialize, Clone)]
+pub struct ProjectReviewScoreWithId {
+    pub organization_id: String,
+    pub user_id: String,
+    pub employee_review_id: String,
+    pub manager_review_id: String,
+    pub score: f64,
+    pub project_id: String,
+    pub created_at: NaiveDateTime,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
 pub struct ProjectReviewScore {
     pub organization_id: String,
     pub user_id: String,
@@ -40,9 +51,7 @@ pub struct InsertProjectReviewScore<'a> {
     pub employee_review_id: &'a str,
     pub manager_review_id: &'a str,
     pub score: f64,
-    pub project_name: String,
-    pub project_description: String,
-    pub project_size: i32,
+    pub project_id: &'a str,
 }
 
 #[derive(Serialize, Deserialize)]
