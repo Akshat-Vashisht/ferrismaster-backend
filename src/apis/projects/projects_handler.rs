@@ -54,9 +54,17 @@ pub async fn add_project(
     let organization_id = &user.organization_id;
     let created_by_id = &user.id;
     let created_by = user.first_name + " " + &user.last_name;
-    let goal = fetch_goal_by_id(&conn, organization_id.to_string(), body.goal_id.clone())
-        .await
-        .unwrap();
+    let goal = fetch_goal_by_id(&conn, organization_id.to_string(), body.goal_id.clone()).await;
+
+    if goal.is_err() {
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            (Json(
+                json!({"Description": "Failed", "Help":"A goal needs to be created before creating a review"}),
+            )),
+        ));
+    };
+
     let insert_project_req = InsertOrganizationProject {
         id,
         organization_id,
@@ -66,7 +74,7 @@ pub async fn add_project(
         created_by_id,
         created_by_full_name: &created_by,
         goal_id: &body.goal_id,
-        goal_name: &goal.name,
+        goal_name: &goal.unwrap().name,
     };
 
     let result = insert_project(&conn, insert_project_req).await;
