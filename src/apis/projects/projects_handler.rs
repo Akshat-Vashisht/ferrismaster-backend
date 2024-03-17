@@ -112,7 +112,7 @@ pub async fn fetch_projects(
 ) -> Result<Vec<OrganizationProject>, sqlx::Error> {
     sqlx::query_as!(
         OrganizationProject,
-        r#"SELECT p.id, p.name, p.description, p.size, p.organization_id, p.created_by_id, p.goal_id, g.name as "goal_name", 'u.first_name' || ' ' || 'u.last_name' as "created_by_full_name" FROM projects p 
+        r#"SELECT p.id, p.name, p.description, p.size, p.organization_id, p.created_by_id, p.goal_id, g.name as "goal_name", u.first_name || ' ' || u.last_name as "created_by_full_name" FROM projects p 
         LEFT JOIN organization_goals g ON g.id = p.goal_id 
         LEFT JOIN users u on u.id = p.created_by_id
         WHERE p.organization_id = $1"#,
@@ -148,7 +148,7 @@ pub async fn fetch_project_by_id(
 ) -> Result<OrganizationProject, sqlx::Error> {
     sqlx::query_as!(
         OrganizationProject,
-        r#"SELECT p.id, p.name, p.description, p.size, p.organization_id, p.created_by_id, p.goal_id, g.name as "goal_name", 'u.first_name' || ' ' || 'u.last_name' as "created_by_full_name" FROM projects p 
+        r#"SELECT p.id, p.name, p.description, p.size, p.organization_id, p.created_by_id, p.goal_id, g.name as "goal_name", u.first_name || ' ' || u.last_name as "created_by_full_name" FROM projects p 
         LEFT JOIN organization_goals g ON g.id = p.goal_id 
         LEFT JOIN users u on u.id = p.created_by_id
         WHERE p.organization_id = $1
