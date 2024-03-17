@@ -30,9 +30,7 @@ CREATE TABLE IF NOT EXISTS projects (
 	  size INT NOT NULL,
     organization_id VARCHAR(255) NOT NULL,
     created_by_id VARCHAR(255) NOT NULL,
-    created_by_full_name VARCHAR(255) NOT NULL,
     goal_id VARCHAR(255) NOT NULL, 
-    goal_name VARCHAR(255) NOT NULL,
 	  PRIMARY KEY(id)
 );
 

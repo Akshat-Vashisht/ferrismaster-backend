@@ -11,7 +11,7 @@ use crate::apis::projects::projects_model::{CreateProjectRequest, OrganizationPr
 use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 
-use super::projects_model::InsertOrganizationProject;
+use super::projects_model::{InsertOrganizationProject, OrganizationProjectWithId};
 
 pub async fn get_projects(
     State(state): State<AppState>,
@@ -112,7 +112,10 @@ pub async fn fetch_projects(
 ) -> Result<Vec<OrganizationProject>, sqlx::Error> {
     sqlx::query_as!(
         OrganizationProject,
-        "SELECT * FROM PROJECTS WHERE organization_id = $1",
+        r#"SELECT p.id, p.name, p.description, p.size, p.organization_id, p.created_by_id, p.goal_id, g.name as "goal_name", 'u.first_name' || ' ' || 'u.last_name' as "created_by_full_name" FROM projects p 
+        LEFT JOIN organization_goals g ON g.id = p.goal_id 
+        LEFT JOIN users u on u.id = p.created_by_id
+        WHERE p.organization_id = $1"#,
         organization_id,
     )
     .fetch_all(conn)
@@ -122,19 +125,17 @@ pub async fn fetch_projects(
 pub async fn insert_project(
     conn: &PgPool,
     item: InsertOrganizationProject<'_>,
-) -> Result<OrganizationProject, sqlx::Error> {
+) -> Result<OrganizationProjectWithId, sqlx::Error> {
     sqlx::query_as!(
-        OrganizationProject,
-        "INSERT INTO projects VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+        OrganizationProjectWithId,
+        "INSERT INTO projects VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
         item.id,
         item.name,
         item.description,
         item.size,
         item.organization_id,
         item.created_by_id,
-        item.created_by_full_name,
         item.goal_id,
-        item.goal_name,
     )
     .fetch_one(conn)
     .await
@@ -147,7 +148,11 @@ pub async fn fetch_project_by_id(
 ) -> Result<OrganizationProject, sqlx::Error> {
     sqlx::query_as!(
         OrganizationProject,
-        "SELECT * FROM projects WHERE organization_id = $1 AND id = $2",
+        r#"SELECT p.id, p.name, p.description, p.size, p.organization_id, p.created_by_id, p.goal_id, g.name as "goal_name", 'u.first_name' || ' ' || 'u.last_name' as "created_by_full_name" FROM projects p 
+        LEFT JOIN organization_goals g ON g.id = p.goal_id 
+        LEFT JOIN users u on u.id = p.created_by_id
+        WHERE p.organization_id = $1
+        AND p.id = $2"#,
         organization_id,
         project_id
     )

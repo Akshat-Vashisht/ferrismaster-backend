@@ -7,10 +7,20 @@ pub struct OrganizationProject {
     pub description: String,
     pub size: i32,
     pub organization_id: String,
+    pub created_by_id: Option<String>,
+    pub created_by_full_name: Option<String>,
+    pub goal_id: Option<String>,
+    pub goal_name: Option<String>,
+}
+#[derive(Serialize, Deserialize)]
+pub struct OrganizationProjectWithId {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub size: i32,
+    pub organization_id: String,
     pub created_by_id: String,
-    pub created_by_full_name: String,
     pub goal_id: String,
-    pub goal_name: String,
 }
 
 #[derive(Serialize, Deserialize)]
