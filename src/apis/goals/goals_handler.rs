@@ -6,9 +6,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::apis::goals::goals_model::{
-    CreateGoalRequest, InsertOrganizationGoal, OrganizationGoal,
-};
+use crate::apis::goals::goals_model::{CreateGoalRequest, InsertOrganizationGoal, OrganizationGoal, UpdateGoalRequest};
 use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
 
@@ -133,4 +131,39 @@ pub async fn fetch_goal_by_id(
     )
     .fetch_one(conn)
     .await
+}
+
+pub async fn update_goal(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path(goal_id): Path<String>,
+    Json(body): Json<UpdateGoalRequest>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Admin {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only admin can access"})),
+        ));
+    }
+
+    let update_result = sqlx::query_as!(
+    OrganizationGoal, // Make sure OrganizationGoal derives Serialize
+    "UPDATE organization_goals SET name = COALESCE($1, name), description = COALESCE($2, description) WHERE id = $3 AND organization_id = $4 RETURNING *",
+    body.name,
+    body.description,
+    goal_id,
+    user.organization_id
+)
+        .fetch_one(&conn)
+        .await;
+
+    match update_result {
+        Ok(goal) => Ok(Json(json!({"Data": goal}))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
+    }
 }
