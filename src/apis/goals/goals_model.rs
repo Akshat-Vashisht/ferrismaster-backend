@@ -23,3 +23,9 @@ pub struct InsertOrganizationGoal<'a> {
     pub description: &'a str,
     pub status: &'a i32,
 }
+
+#[derive(Serialize, Deserialize)]
+pub struct UpdateGoalRequest {
+    pub name: Option<String>,
+    pub description: Option<String>,
+}

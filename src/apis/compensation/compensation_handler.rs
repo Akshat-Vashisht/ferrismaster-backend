@@ -122,11 +122,21 @@ pub async fn get_comp_data_for_user(
 ) -> Result<(Compensation, Option<Payband>), sqlx::Error> {
     let compensation = fetch_compensation_by_user_id(conn, user_id, organization_id).await?;
     match fetch_paybands_for_user(conn, organization_id, user_id).await {
-        Ok(paybands) => Ok((compensation, Some(paybands[0].clone()))),
+        Ok(paybands) if !paybands.is_empty() => {
+            // Safe to access the first element since we now know the vector isn't empty
+            Ok((compensation, Some(paybands[0].clone())))
+        },
+        Ok(_) => {
+            // Handle the case where `paybands` is empty
+            // You might want to return an error or a default value
+            error!("No paybands found for user: {}", user_id);
+            Ok((compensation, None)) // Example handling by returning None
+        },
         Err(e) => {
+            // Handle the error case as before
             error!("Error getting paybands for user: {}", e);
-            Ok((compensation, None))
-        }
+            Err(e)
+        },
     }
 }
 
