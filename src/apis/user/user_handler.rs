@@ -59,8 +59,9 @@ pub async fn register_user_handler(
 
     let user_role: UserRole = body.role.into();
     let uuid = uuid::Uuid::new_v4().to_string();
-    let result = sqlx::query!(
-        "INSERT INTO users (id, first_name, last_name, email, password, role, title, manager_id, organization_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    let user = sqlx::query_as!(
+        User,
+        "INSERT INTO users (id, first_name, last_name, email, password, role, title, manager_id, organization_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
         uuid,
         body.first_name,
         body.last_name,
@@ -71,18 +72,15 @@ pub async fn register_user_handler(
         body.manager_id,
         body.organization_id
     )
-    .execute(&conn)
-    .await;
+    .fetch_one(&conn)
+    .await
+    .map_err(|e| {
+        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"Description": e.to_string()})))
+    })?;
 
-    match result {
-        Ok(_) => Ok(Json(json!({
-            "Status": "Successfully created user"
-        }))),
-        Err(e) => Err((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"Description": e.to_string()})),
-        )),
-    }
+    Ok(Json(json!({
+        "Data": filter_user_record(&user)
+    })))
 }
 
 pub async fn login_user_handler(
