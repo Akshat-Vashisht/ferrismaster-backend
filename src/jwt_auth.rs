@@ -11,11 +11,12 @@ use axum_extra::extract::cookie::CookieJar;
 use jsonwebtoken::{decode, DecodingKey, Validation};
 use serde_json::json;
 
-use crate::apis::user::user_model::{TokenClaims, User};
+use crate::apis::user::user_model::{JwtUser, TokenClaims, User};
 use crate::AppState;
 
 use dotenv::dotenv;
 use std::env;
+use sqlx::query_as;
 
 pub async fn auth(
     State(state): State<AppState>,
@@ -62,19 +63,25 @@ pub async fn auth(
     let user_id = claims.sub;
 
     let conn = state.db_pool;
-    let user = sqlx::query_as!(
-        User,
-        "SELECT * FROM users WHERE id = $1",
+    let user = query_as!(
+        JwtUser,
+        "SELECT u.id, u.first_name, u.last_name, u.email, u.organization_id,
+            coalesce(r.roles, '{}') AS roles, u.title, u.manager_id, u.created_at
+        FROM users u
+        LEFT JOIN (
+            SELECT ur.user_id, ARRAY_AGG(roles.name) AS roles FROM user_roles ur
+            JOIN roles ON roles.id = ur.role_id
+            GROUP BY ur.user_id
+        ) r ON u.id = r.user_id
+        WHERE u.id = $1;",
         user_id.to_string(),
     )
     .fetch_optional(&conn)
     .await
-    .map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"Description":format!("Error fetching user from database: {}", e)})),
-        )
-    })?;
+    .map_err(|e| {(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(json!({"Description": format!("Error fetching user from database: {}", e)})),
+    )})?;
 
     let user = user.ok_or_else(|| {
         (

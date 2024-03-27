@@ -8,9 +8,22 @@ pub struct User {
     pub first_name: String,
     pub last_name: String,
     pub email: String,
-    pub password: String,
+    pub password: String, //TODO: remove
     pub organization_id: String,
     pub role: String,
+    pub title: Option<String>,
+    pub manager_id: Option<String>,
+    pub created_at: NaiveDateTime,
+}
+
+#[derive(Debug, Deserialize, sqlx::FromRow, Serialize, Clone)]
+pub struct JwtUser {
+    pub id: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub email: String,
+    pub organization_id: String,
+    pub roles: Option<Vec<String>>,
     pub title: Option<String>,
     pub manager_id: Option<String>,
     pub created_at: NaiveDateTime,
@@ -21,6 +34,7 @@ pub struct TokenClaims {
     pub sub: String,
     pub iat: usize,
     pub exp: usize,
+    pub roles: Vec<String>
 }
 
 #[derive(Debug, Deserialize)]

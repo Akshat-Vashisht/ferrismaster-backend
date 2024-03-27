@@ -11,9 +11,7 @@ use rand_core::OsRng;
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::apis::user::user_model::{
-    FilteredUser, LoginUserSchema, RegisterUserSchema, TokenClaims, User, UserRole,
-};
+use crate::apis::user::user_model::{FilteredUser, JwtUser, LoginUserSchema, RegisterUserSchema, TokenClaims, User, UserRole};
 use crate::AppState;
 
 use dotenv::dotenv;
@@ -88,27 +86,43 @@ pub async fn login_user_handler(
     Json(body): Json<LoginUserSchema>,
 ) -> impl IntoResponse {
     let conn = state.db_pool;
+
+
+    // Update this query to fetch JwtUser with roles
     let user = sqlx::query_as!(
-        User,
-        "SELECT * FROM users WHERE email = $1",
+        JwtUser,
+        "SELECT u.id, u.first_name, u.last_name, u.email, u.organization_id,
+            coalesce(r.roles, '{}') AS roles, u.title, u.manager_id, u.created_at
+        FROM users u
+        LEFT JOIN (
+            SELECT ur.user_id, ARRAY_AGG(roles.name) AS roles FROM user_roles ur
+            JOIN roles ON roles.id = ur.role_id
+            GROUP BY ur.user_id
+        ) r ON u.id = r.user_id
+        WHERE u.email = $1;",
         body.email.to_ascii_lowercase()
     )
-    .fetch_optional(&conn)
-    .await
-    .map_err(|e| {
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"Description": e.to_string()})),
-        )
-    })?
-    .ok_or_else(|| {
-        (
-            StatusCode::BAD_REQUEST,
-            Json(json!({"Description": "Invalid email or password",})),
-        )
+        .fetch_optional(&conn)
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"Description": e.to_string()})),
+            )
+        })?
+        .ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"Description": "Invalid email or password",})),
+            )
+        })?;
+
+    let full_user = sqlx::query_as!(User, "SELECT * FROM users WHERE email = $1", body.email.to_ascii_lowercase())
+        .fetch_one(&conn).map_err(|e| {
+        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "Database query failed" })))
     })?;
 
-    let is_valid = match PasswordHash::new(&user.password) {
+    let is_valid = match PasswordHash::new(&full_user.password) {
         Ok(parsed_hash) => Argon2::default()
             .verify_password(body.password.as_bytes(), &parsed_hash)
             .map_or(false, |_| true),
@@ -131,6 +145,8 @@ pub async fn login_user_handler(
         sub: user.id.to_string(),
         exp,
         iat,
+        // Add roles information in the JWT Token
+        roles: user.roles.clone().unwrap_or_default(),
     };
     dotenv().ok();
     let key = env!("JWT_TOKEN");
@@ -139,7 +155,7 @@ pub async fn login_user_handler(
         &claims,
         &EncodingKey::from_secret(key.as_ref()),
     )
-    .unwrap();
+        .unwrap();
 
     let cookie = Cookie::build(("token", token.to_owned()))
         .path("/")
