@@ -1,11 +1,12 @@
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
-    extract::{Path, State},
+    extract::{Multipart, Path, State},
     http::{header, Response, StatusCode},
     response::IntoResponse,
     Extension, Json,
 };
 use axum_extra::extract::cookie::{Cookie, SameSite};
+use csv::Reader;
 use jsonwebtoken::{encode, EncodingKey, Header};
 use rand_core::OsRng;
 use serde_json::json;
@@ -18,6 +19,8 @@ use crate::AppState;
 
 use dotenv::dotenv;
 use std::env;
+
+use super::user_model::UploadUserSchema;
 
 pub async fn register_user_handler(
     State(state): State<AppState>,
@@ -256,4 +259,88 @@ pub async fn fetch_all_users(
     )
     .fetch_all(conn)
     .await
+}
+
+pub async fn upload_users_handler(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    mut file: Multipart,
+) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Admin {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only admin can access"})),
+        ));
+    }
+    let conn = state.db_pool;
+    let mut users: Vec<User> = vec![];
+    while let Some(field) = file.next_field().await.unwrap() {
+        let data = field.bytes().await.unwrap();
+
+        let body = String::from_utf8(data.to_vec()).unwrap();
+        let mut rdr = Reader::from_reader(body.as_bytes());
+        for result in rdr.deserialize() {
+            let record: UploadUserSchema = result.unwrap();
+
+            let user_exists: Option<bool> =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1)")
+                    .bind(record.email.to_owned().to_ascii_lowercase())
+                    .fetch_one(&conn)
+                    .await
+                    .map_err(|e| {
+                        (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(json!({"Description": e.to_string()})),
+                        )
+                    })?;
+
+            if let Some(exists) = user_exists {
+                if exists {
+                    return Err((
+                        StatusCode::CONFLICT,
+                        Json(json!({"Description": "Conflicting emails already in database"})),
+                    ));
+                }
+            }
+
+            let salt = SaltString::generate(&mut OsRng);
+            let hashed_password = Argon2::default()
+                .hash_password(record.password.as_bytes(), &salt)
+                .map_err(|e| {
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(
+                            json!({ "Description": format!("Error while hashing password: {}", e)}),
+                        ),
+                    )
+                })
+                .map(|hash| hash.to_string())?;
+
+            let user_role: UserRole = record.role.into();
+            let uuid = uuid::Uuid::new_v4().to_string();
+            let user = sqlx::query_as!(
+        User,
+        "INSERT INTO users (id, first_name, last_name, email, password, role, title, manager_id, organization_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+        uuid,
+        record.first_name,
+        record.last_name,
+        record.email.to_ascii_lowercase(),
+        hashed_password,
+        user_role.to_string(),
+        record.title,
+        record.manager_id,
+        user.organization_id
+    )
+    .fetch_one(&conn)
+    .await
+    .map_err(|e| {
+        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"Description": e.to_string()})))
+    })?;
+            users.push(user)
+        }
+    }
+    let data: Vec<FilteredUser> = users.iter().map(filter_user_record).collect();
+
+    Ok(Json(json!({"Data":data})))
 }

@@ -34,6 +34,16 @@ pub struct RegisterUserSchema {
     pub title: Option<String>,
     pub manager_id: Option<String>,
 }
+#[derive(Debug, Deserialize)]
+pub struct UploadUserSchema {
+    pub first_name: String,
+    pub last_name: String,
+    pub email: String,
+    pub password: String,
+    pub role: String,
+    pub title: Option<String>,
+    pub manager_id: Option<String>,
+}
 
 #[derive(Debug, Deserialize)]
 pub struct LoginUserSchema {
