@@ -32,7 +32,7 @@ pub fn user_routes(state: &AppState) -> Router {
         )
         .route(
             "/upload",
-            get(user_handler::upload_users_handler)
+            post(user_handler::upload_users_handler)
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
         .with_state(state.clone())
