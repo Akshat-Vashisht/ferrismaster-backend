@@ -82,3 +82,9 @@ pub struct InsertProjectReview<'a> {
     pub original_review_id: Option<&'a str>,
     pub submitted_at: Option<&'a chrono::NaiveDateTime>,
 }
+
+#[derive(Serialize, Deserialize)]
+pub struct CountReviews {
+    pub schema_id: String,
+    pub count: Option<i64>,
+}

@@ -1,5 +1,5 @@
 use crate::apis::reviews::reviews_model::{
-    CreateReviewRequest, GetReviewsResponse, ManagerResponseModel, ProjectReview,
+    CountReviews, CreateReviewRequest, GetReviewsResponse, ManagerResponseModel, ProjectReview,
 };
 use crate::apis::user::user_model::{User, UserRole};
 use crate::AppState;
@@ -307,4 +307,62 @@ pub async fn reviews_get_admin(
         .collect();
 
     Ok(Json(json!(result)))
+}
+
+pub async fn count_reviews_manager(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Manager {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only manager can access"})),
+        ));
+    }
+    let conn = state.db_pool;
+
+    let query_result =
+        sqlx::query_as!(CountReviews,"SELECT COUNT(*) as count, schema_id FROM project_reviews WHERE original_review_id IS NOT NULL GROUP BY schema_id")
+            .fetch_all(&conn)
+            .await;
+
+    match query_result {
+        Ok(review) => Ok(Json(json!({
+                            "Data":review}))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": e.to_string()})),
+        )),
+    }
+}
+
+pub async fn count_reviews_employee(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Employee {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only employee can access"})),
+        ));
+    }
+    let conn = state.db_pool;
+
+    let query_result =
+        sqlx::query_as!(CountReviews,
+            "SELECT COUNT(*) as count, schema_id FROM project_reviews WHERE original_review_id IS NULL AND submitted_by = $1 GROUP BY schema_id ", 
+            user.id)
+            .fetch_all(&conn)
+            .await;
+
+    match query_result {
+        Ok(review) => Ok(Json(json!({
+                            "Data":review}))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": e.to_string()})),
+        )),
+    }
 }
