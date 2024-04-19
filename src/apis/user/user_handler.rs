@@ -379,7 +379,7 @@ pub async fn upload_users_handler(
     }
     let data: Vec<FilteredUser> = users.iter().map(filter_user_record).collect();
 
-    Ok(Json(json!({"Data":data, "Failed Data": bad_entries})))
+    Ok(Json(json!({"Data":data, "failed_data": bad_entries})))
 }
 
 pub async fn upload_managers_handler(
@@ -479,5 +479,5 @@ pub async fn upload_managers_handler(
     }
     let data: Vec<FilteredUser> = users.iter().map(filter_user_record).collect();
 
-    Ok(Json(json!({"Data":data, "Failed Data": bad_entries})))
+    Ok(Json(json!({"Data":data, "failed_data": bad_entries})))
 }
