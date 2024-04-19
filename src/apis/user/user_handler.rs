@@ -9,8 +9,10 @@ use axum_extra::extract::cookie::{Cookie, SameSite};
 use csv::Reader;
 use jsonwebtoken::{encode, EncodingKey, Header};
 use rand_core::OsRng;
+use serde::Serialize;
 use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::apis::user::user_model::{
     FilteredUser, LoginUserSchema, RegisterUserSchema, TokenClaims, User, UserRole,
@@ -261,6 +263,13 @@ pub async fn fetch_all_users(
     .await
 }
 
+#[derive(Serialize)]
+struct BadEntry {
+    email: String,
+    title: String,
+    description: String,
+}
+
 pub async fn upload_users_handler(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
@@ -275,6 +284,7 @@ pub async fn upload_users_handler(
     }
     let conn = state.db_pool;
     let mut users: Vec<User> = vec![];
+    let mut bad_entries: Vec<BadEntry> = vec![];
     while let Some(field) = file.next_field().await.unwrap() {
         let data = field.bytes().await.unwrap();
 
@@ -289,58 +299,185 @@ pub async fn upload_users_handler(
                     .fetch_one(&conn)
                     .await
                     .map_err(|e| {
-                        (
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            Json(json!({"Description": e.to_string()})),
-                        )
-                    })?;
+                        bad_entries.push(BadEntry {
+                            email: record.email.clone(),
+                            title: "Internal Server Error".to_string(),
+                            description: e.to_string(),
+                        });
+                    })
+                    .unwrap();
 
             if let Some(exists) = user_exists {
                 if exists {
-                    return Err((
-                        StatusCode::CONFLICT,
-                        Json(json!({"Description": "Conflicting emails already in database"})),
-                    ));
+                    bad_entries.push(BadEntry {
+                        email: record.email.clone(),
+                        title: "User already exists".to_string(),
+                        description: "User already exists".to_string(),
+                    });
+                    continue;
                 }
             }
 
+            let password = Uuid::new_v4();
             let salt = SaltString::generate(&mut OsRng);
-            let hashed_password = Argon2::default()
-                .hash_password(record.password.as_bytes(), &salt)
-                .map_err(|e| {
-                    (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(
-                            json!({ "Description": format!("Error while hashing password: {}", e)}),
-                        ),
-                    )
-                })
-                .map(|hash| hash.to_string())?;
-
-            let user_role: UserRole = record.role.into();
+            let hashed_password = match Argon2::default().hash_password(password.as_bytes(), &salt)
+            {
+                Ok(hash) => hash.to_string(),
+                Err(e) => {
+                    bad_entries.push(BadEntry {
+                        email: record.email.clone(),
+                        title: "Error while creating password".to_string(),
+                        description: e.to_string(),
+                    });
+                    continue;
+                }
+            };
             let uuid = uuid::Uuid::new_v4().to_string();
-            let user = sqlx::query_as!(
-        User,
-        "INSERT INTO users (id, first_name, last_name, email, password, role, title, manager_id, organization_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
-        uuid,
-        record.first_name,
-        record.last_name,
-        record.email.to_ascii_lowercase(),
-        hashed_password,
-        user_role.to_string(),
-        record.title,
-        record.manager_id,
-        user.organization_id
-    )
-    .fetch_one(&conn)
-    .await
-    .map_err(|e| {
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({"Description": e.to_string()})))
-    })?;
-            users.push(user)
+            let user = match sqlx::query_as!(
+                User,
+                "
+                WITH mg_id AS (
+                    SELECT id FROM users WHERE email = $1
+                )
+                INSERT INTO users (id, first_name, last_name, email, password, role, title, manager_id, organization_id)
+                SELECT $2, $3, $4, $5, $6, $7, $8, id, $9 FROM mg_id
+                RETURNING *
+                ",
+                record.manager_email,
+                uuid,
+                record.first_name,
+                record.last_name,
+                record.email.to_ascii_lowercase(),
+                hashed_password,
+                "Employee",
+                record.title,
+                user.organization_id
+            )
+            .fetch_one(&conn)
+            .await
+            {
+                Ok(user) => user,
+                Err(e) => {
+                    if e.to_string().contains("no rows returned by a query that expected to return at least one row"){
+                        bad_entries.push(BadEntry {
+                            email: record.email,
+                            title: "Manager not found".to_string(),
+                            description: "No manager found for the manager email provided for this user".to_string(),
+                        });
+                    } else {
+                        bad_entries.push(BadEntry {
+                            email: record.email,
+                            title: "Error while inserting user".to_string(),
+                            description: e.to_string(),
+                        });
+                    }
+                    continue;
+                }
+            };
+            users.push(user);
         }
     }
     let data: Vec<FilteredUser> = users.iter().map(filter_user_record).collect();
 
-    Ok(Json(json!({"Data":data})))
+    Ok(Json(json!({"Data":data, "Failed Data": bad_entries})))
+}
+
+pub async fn upload_managers_handler(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    mut file: Multipart,
+) -> impl IntoResponse {
+    let user_role: UserRole = user.role.into();
+    if user_role != UserRole::Admin {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"Description":"Only admin can access"})),
+        ));
+    }
+    let conn = state.db_pool;
+    let mut users: Vec<User> = vec![];
+    let mut bad_entries: Vec<BadEntry> = vec![];
+    while let Some(field) = file.next_field().await.unwrap() {
+        let data = field.bytes().await.unwrap();
+
+        let body = String::from_utf8(data.to_vec()).unwrap();
+        let mut rdr = Reader::from_reader(body.as_bytes());
+        for result in rdr.deserialize() {
+            let record: UploadUserSchema = result.unwrap();
+
+            let user_exists: Option<bool> =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE email = $1)")
+                    .bind(record.email.to_owned().to_ascii_lowercase())
+                    .fetch_one(&conn)
+                    .await
+                    .map_err(|e| {
+                        bad_entries.push(BadEntry {
+                            email: record.email.clone(),
+                            title: "Internal Server Error".to_string(),
+                            description: e.to_string(),
+                        });
+                    })
+                    .unwrap();
+
+            if let Some(exists) = user_exists {
+                if exists {
+                    bad_entries.push(BadEntry {
+                        email: record.email.clone(),
+                        title: "User already exists".to_string(),
+                        description: "User already exists".to_string(),
+                    });
+                    continue;
+                }
+            }
+
+            let password = Uuid::new_v4();
+            let salt = SaltString::generate(&mut OsRng);
+            let hashed_password = match Argon2::default().hash_password(password.as_bytes(), &salt)
+            {
+                Ok(hash) => hash.to_string(),
+                Err(e) => {
+                    bad_entries.push(BadEntry {
+                        email: record.email.clone(),
+                        title: "Error while creating password".to_string(),
+                        description: e.to_string(),
+                    });
+                    continue;
+                }
+            };
+            let uuid = uuid::Uuid::new_v4().to_string();
+            let user = match sqlx::query_as!(
+                User,
+                "
+                INSERT INTO users (id, first_name, last_name, email, password, role, title, organization_id) VALUES
+                ($1, $2, $3, $4, $5, $6, $7, $8)
+                RETURNING *
+                ",
+                uuid,
+                record.first_name,
+                record.last_name,
+                record.email.to_ascii_lowercase(),
+                hashed_password,
+                "Manager",
+                record.title,
+                user.organization_id
+            )
+            .fetch_one(&conn)
+            .await
+            {
+                Ok(user) => user,
+                Err(e) => {
+                    bad_entries.push(BadEntry {
+                        email: record.email,
+                        title: "Error while inserting user".to_string(),
+                        description: e.to_string(),
+                    });
+                    continue;
+                }
+            };
+            users.push(user);
+        }
+    }
+    let data: Vec<FilteredUser> = users.iter().map(filter_user_record).collect();
+
+    Ok(Json(json!({"Data":data, "Failed Data": bad_entries})))
 }

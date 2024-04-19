@@ -26,13 +26,18 @@ pub fn user_routes(state: &AppState) -> Router {
         //         .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         // )
         .route(
-            "/fetchUsers",
+            "/fetch-users",
             get(user_handler::get_all_users)
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
         .route(
-            "/upload",
+            "/upload-users",
             post(user_handler::upload_users_handler)
+                .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
+        )
+        .route(
+            "/upload-managers",
+            post(user_handler::upload_managers_handler)
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
         .with_state(state.clone())

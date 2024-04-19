@@ -3,4 +3,5 @@
 .vscode
 .env
 todos.txt
-test.csv
+test-user.csv
+test-manager.csv
