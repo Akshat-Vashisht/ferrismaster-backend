@@ -24,7 +24,6 @@ pub fn generate_token(email: &str) -> String {
     .unwrap() // TODO Handle errors
 }
 
-// Verify token and return email
 pub fn verify_token(token: &str) -> Result<String, ()> {
     let settings = crate::settings::get_settings();
 
@@ -32,7 +31,7 @@ pub fn verify_token(token: &str) -> Result<String, ()> {
     let untrusted_token = UntrustedToken::<Local, V4>::try_from(token).unwrap();
 
     let sk = SymmetricKey::<V4>::try_from(settings.cookie_secret).unwrap();
-    // Verify it
+    
     let trusted_token = local::decrypt(
         &sk,
         &untrusted_token,
@@ -45,7 +44,15 @@ pub fn verify_token(token: &str) -> Result<String, ()> {
         Ok(token) => {
             let claims = token.payload_claims();
             match claims {
-                Some(claims) => Ok(claims.get_claim("email").unwrap().to_string()),
+                Some(claims) => Ok(claims
+                    .get_claim("email")
+                    .unwrap()
+                    .to_string()
+                    .strip_prefix('"')
+                    .unwrap()
+                    .strip_suffix('"')
+                    .unwrap()
+                    .to_string()),
                 None => Err(()),
             }
         }
@@ -57,24 +64,21 @@ pub async fn send_password_reset_email(
     user_email: &str,
 ) -> Result<lettre::transport::smtp::response::Response, lettre::transport::smtp::Error> {
     let settings = crate::settings::get_settings();
-    let sender_mailbox: Mailbox = format!("This is from me <{}>", settings.email_user)
-        .parse()
-        .unwrap();
+    let sender_mailbox: Mailbox = format!("Me <{}>", settings.email_user).parse().unwrap();
     let receiver_mailbox: Mailbox = format!("You <{}>", user_email).parse().unwrap();
 
-    // TODO: This token should have an expiration time
     let secure_token = generate_token(user_email);
 
     let content = format!(
-        "<h1>Reset your password</h1><a href=\"http://localhost:3000/user/reset?token={secure_token}&?email={user_email}\">Click here to reset your password</a>"
+        "<h1>Reset your password</h1><a href=\"http://localhost:3000/user/reset?token={secure_token}\">Click here to reset your password</a>"
     );
 
     let email = Message::builder()
-        .from(receiver_mailbox)
-        .to(sender_mailbox)
+        .from(sender_mailbox)
+        .to(receiver_mailbox)
         .subject("User Account Activation")
         .header(ContentType::TEXT_HTML)
-        .body(String::from(content))
+        .body(content)
         .expect("Failed to Build Email");
 
     let creds = Credentials::new(

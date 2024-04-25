@@ -1,6 +1,6 @@
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
-    extract::{Multipart, Path, Query, State},
+    extract::{Multipart, Path, State},
     http::{header, Response, StatusCode},
     response::IntoResponse,
     Extension, Json,
@@ -516,27 +516,13 @@ pub struct ResetEmailSchema {
     emails: String,
 }
 
-pub async fn forgot_password(
-    // State(state): State<AppState>,
-    // Extension(user): Extension<User>,
-    Json(body): Json<ResetEmailSchema>,
-) -> impl IntoResponse {
-    // let conn = state.db_pool;
-    // let organization_id = user.organization_id;
+pub async fn forgot_password(Json(body): Json<ResetEmailSchema>) -> impl IntoResponse {
     let email = body.emails;
-    // let query_result = sqlx::query_as!(
-    //     User,
-    //     "SELECT * FROM users WHERE email = $1 AND organization_id = $2",
-    //     email,
-    //     organization_id
-    // )
-    // .fetch_one(&conn)
-    // .await;
 
     let result = send_password_reset_email(&email).await;
     match result {
         Ok(response) => {
-            let result: Vec<&str> = response.message().map(|res| res).collect();
+            let result: Vec<&str> = response.message().collect();
             Ok(Json(json!({"Data":result})))
         }
         Err(e) => Err((
@@ -544,48 +530,60 @@ pub async fn forgot_password(
             Json(json!({"Description":e.to_string()})),
         )),
     }
-
-    // todo!()
 }
 
 #[derive(Deserialize)]
 pub struct ResetPassword {
     token: String,
-    email: String,
     password: String,
 }
 
 pub async fn reset_password(
-    // State(state): State<AppState>,
-    // Extension(user): Extension<User>,
     State(state): State<AppState>,
-    query: Query<ResetPassword>,
+    Json(body): Json<ResetPassword>,
 ) -> impl IntoResponse {
-    let token = &query.token;
-    let email = &query.email;
-    let password = &query.password;
+    let token = body.token;
+    let password = body.password;
     let conn = state.db_pool;
-
-    let email = verify_token(token)
-        .map_err(|e| {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({"Description":e})),
-            );
+    let email = verify_token(token.as_str())
+        .map_err(|_| {
+            (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({"Description":"Failed to verify token"})),
+            )
         })
         .unwrap();
+
+    let salt = SaltString::generate(&mut OsRng);
+    let hashed_password = Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map_err(|e| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "Description": format!("Error while hashing password: {}", e)})),
+            )
+        })
+        .map(|hash| hash.to_string())?;
 
     let query_result = sqlx::query_as!(
         User,
         "UPDATE users SET PASSWORD = $1 WHERE email = $2 RETURNING *",
-        password,
+        hashed_password,
         email,
     )
     .fetch_all(&conn)
     .await;
 
     match query_result {
-        Ok(user) => Ok(Json(json!({"Description":user[0]}))),
+        Ok(user) => {
+            if user.is_empty() {
+                return Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({"Description": "No User Found with that email"})),
+                ));
+            }
+            Ok(Json(json!({"Description":user[0]})))
+        }
         Err(e) => Err((
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({"Description": e.to_string()})),
