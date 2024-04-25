@@ -1,6 +1,6 @@
 use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use axum::{
-    extract::{Multipart, Path, State},
+    extract::{Multipart, Path, Query, State},
     http::{header, Response, StatusCode},
     response::IntoResponse,
     Extension, Json,
@@ -9,20 +9,24 @@ use axum_extra::extract::cookie::{Cookie, SameSite};
 use csv::Reader;
 use jsonwebtoken::{encode, EncodingKey, Header};
 use rand_core::OsRng;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::apis::user::user_model::{
-    FilteredUser, LoginUserSchema, RegisterUserSchema, TokenClaims, User, UserRole,
+use crate::apis::user::{
+    email_auth::verify_token,
+    user_model::{
+        FilteredUser, LoginUserSchema, RegisterUserSchema, TokenClaims, UploadUserSchema, User,
+        UserRole,
+    },
 };
 use crate::AppState;
 
 use dotenv::dotenv;
 use std::env;
 
-use super::user_model::UploadUserSchema;
+use super::email_auth::send_password_reset_email;
 
 pub async fn register_user_handler(
     State(state): State<AppState>,
@@ -480,4 +484,111 @@ pub async fn upload_managers_handler(
     let data: Vec<FilteredUser> = users.iter().map(filter_user_record).collect();
 
     Ok(Json(json!({"Data":data, "failed_data": bad_entries})))
+}
+
+pub async fn get_user_by_email(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path(email): Path<String>,
+) -> impl IntoResponse {
+    let conn = state.db_pool;
+    let organization_id = user.organization_id;
+    let query_result = sqlx::query_as!(
+        User,
+        "SELECT * FROM users WHERE email = $1 AND organization_id = $2",
+        email,
+        organization_id
+    )
+    .fetch_one(&conn)
+    .await;
+
+    match query_result {
+        Ok(users) => Ok(Json(json!({"Data":users}))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ResetEmailSchema {
+    emails: String,
+}
+
+pub async fn forgot_password(
+    // State(state): State<AppState>,
+    // Extension(user): Extension<User>,
+    Json(body): Json<ResetEmailSchema>,
+) -> impl IntoResponse {
+    // let conn = state.db_pool;
+    // let organization_id = user.organization_id;
+    let email = body.emails;
+    // let query_result = sqlx::query_as!(
+    //     User,
+    //     "SELECT * FROM users WHERE email = $1 AND organization_id = $2",
+    //     email,
+    //     organization_id
+    // )
+    // .fetch_one(&conn)
+    // .await;
+
+    let result = send_password_reset_email(&email).await;
+    match result {
+        Ok(response) => {
+            let result: Vec<&str> = response.message().map(|res| res).collect();
+            Ok(Json(json!({"Data":result})))
+        }
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description":e.to_string()})),
+        )),
+    }
+
+    // todo!()
+}
+
+#[derive(Deserialize)]
+pub struct ResetPassword {
+    token: String,
+    email: String,
+    password: String,
+}
+
+pub async fn reset_password(
+    // State(state): State<AppState>,
+    // Extension(user): Extension<User>,
+    State(state): State<AppState>,
+    query: Query<ResetPassword>,
+) -> impl IntoResponse {
+    let token = &query.token;
+    let email = &query.email;
+    let password = &query.password;
+    let conn = state.db_pool;
+
+    let email = verify_token(token)
+        .map_err(|e| {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"Description":e})),
+            );
+        })
+        .unwrap();
+
+    let query_result = sqlx::query_as!(
+        User,
+        "UPDATE users SET PASSWORD = $1 WHERE email = $2 RETURNING *",
+        password,
+        email,
+    )
+    .fetch_all(&conn)
+    .await;
+
+    match query_result {
+        Ok(user) => Ok(Json(json!({"Description":user[0]}))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"Description": e.to_string()})),
+        )),
+    }
 }

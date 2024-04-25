@@ -40,5 +40,11 @@ pub fn user_routes(state: &AppState) -> Router {
             post(user_handler::upload_managers_handler)
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
+        .route(
+            "/forgot-password",
+            post(user_handler::forgot_password)
+                .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
+        )
+        .route("/reset-password", post(user_handler::reset_password))
         .with_state(state.clone())
 }
