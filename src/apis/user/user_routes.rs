@@ -41,7 +41,7 @@ pub fn user_routes(state: &AppState) -> Router {
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
         .route(
-            "/forgot-password",
+            "/send-email",
             post(user_handler::forgot_password)
                 .route_layer(middleware::from_fn_with_state(state.clone(), auth)),
         )
