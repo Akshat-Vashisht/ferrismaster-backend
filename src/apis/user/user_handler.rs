@@ -11,6 +11,7 @@ use jsonwebtoken::{encode, EncodingKey, Header};
 use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sqlx::types::JsonValue;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -513,23 +514,28 @@ pub async fn get_user_by_email(
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct ResetEmailSchema {
-    emails: String,
+    emails: Vec<String>,
 }
 
-pub async fn forgot_password(Json(body): Json<ResetEmailSchema>) -> impl IntoResponse {
-    let email = body.emails;
+pub async fn forgot_password(
+    Json(body): Json<ResetEmailSchema>,
+) -> Result<Json<JsonValue>, StatusCode> {
+    let emails = body.emails;
 
-    let result = send_password_reset_email(&email).await;
-    match result {
-        Ok(response) => {
-            let result: Vec<&str> = response.message().collect();
-            Ok(Json(json!({"Data":result})))
-        }
-        Err(e) => Err((
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(json!({"Description":e.to_string()})),
-        )),
+    let mut data: Vec<String> = vec![];
+    let mut bad_entries: Vec<BadEntry> = vec![];
+    for email in emails {
+        match send_password_reset_email(&email).await {
+            Ok(_) => data.push(email),
+            Err(e) => bad_entries.push(BadEntry {
+                email,
+                title: "Email not sent".to_string(),
+                description: e.to_string(),
+            }),
+        };
     }
+
+    Ok(Json(json!({"Data":data, "failed_data": bad_entries})))
 }
 
 #[derive(Deserialize)]
@@ -546,13 +552,13 @@ pub async fn reset_password(
     let password = body.password;
     let conn = state.db_pool;
     let email = verify_token(token.as_str())
-        .map_err(|_| {
+        .map_err(|e| {
             (
-                StatusCode::UNAUTHORIZED,
-                Json(json!({"Description":"Failed to verify token"})),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "Description": format!("Error while verifying token: {}", e.to_string())})),
             )
         })
-        .unwrap();
+        .map(|email: String| email.to_string())?;
 
     let salt = SaltString::generate(&mut OsRng);
     let hashed_password = Argon2::default()
