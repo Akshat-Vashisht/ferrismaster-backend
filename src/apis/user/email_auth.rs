@@ -3,7 +3,9 @@ use std::time::Duration;
 use lettre::message::header::ContentType;
 use lettre::message::Mailbox;
 use lettre::transport::smtp::authentication::Credentials;
-use lettre::{Message, SmtpTransport, Transport};
+use lettre::transport::smtp::PoolConfig;
+use lettre::AsyncSmtpTransport;
+use lettre::{AsyncTransport, Message, SmtpTransport, Tokio1Executor, Transport};
 use pasetors::claims::{Claims, ClaimsValidationRules};
 use pasetors::keys::SymmetricKey;
 use pasetors::token::UntrustedToken;
@@ -11,6 +13,7 @@ use pasetors::{local, version4::V4, Local};
 
 pub fn generate_token(email: &str) -> String {
     let settings = crate::settings::get_settings();
+    // TODO: CHANGE EXPIRY AFTER DEMO
     let mut claims = Claims::new_expires_in(&Duration::from_secs(60)).unwrap();
     claims.add_additional("email", email).unwrap();
 
@@ -57,7 +60,25 @@ pub fn verify_token(token: &str) -> Result<String, pasetors::errors::Error> {
     }
 }
 
+pub fn create_smtp_pool() -> AsyncSmtpTransport<Tokio1Executor> {
+    let settings = crate::settings::get_settings(); 
+
+    let creds = Credentials::new(
+        settings.email_user.to_string(),
+        settings.email_password.to_string(),
+    );
+
+    let pool_config = PoolConfig::new().max_size(10);
+
+    AsyncSmtpTransport::<Tokio1Executor>::relay(&settings.email_host)
+        .unwrap()
+        .credentials(creds)
+        .pool_config(pool_config)
+        .build()
+}
+
 pub async fn send_password_reset_email(
+    smtp_pool: &AsyncSmtpTransport<Tokio1Executor>,
     user_email: &str,
 ) -> Result<lettre::transport::smtp::response::Response, lettre::transport::smtp::Error> {
     let settings = crate::settings::get_settings();
@@ -140,15 +161,15 @@ pub async fn send_password_reset_email(
         .body(content.to_string())
         .expect("Failed to Build Email");
 
-    let creds = Credentials::new(
-        settings.email_user.to_string(),
-        settings.email_password.to_string(),
-    );
+    // let creds = Credentials::new(
+    //     settings.email_user.to_string(),
+    //     settings.email_password.to_string(),
+    // );
 
-    let mailer = SmtpTransport::relay(settings.email_host)
-        .unwrap()
-        .credentials(creds)
-        .build();
+    // let mailer = AsyncSmtpTransport::<Tokio1Executor>::relay(settings.email_host)
+    //     .unwrap()
+    //     .credentials(creds)
+    //     .build();
 
-    mailer.send(&email)
+    smtp_pool.send(email).await
 }

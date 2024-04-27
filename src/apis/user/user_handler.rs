@@ -7,12 +7,14 @@ use axum::{
 };
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use csv::Reader;
+use futures::future::join_all;
 use jsonwebtoken::{encode, EncodingKey, Header};
 use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::types::JsonValue;
 use sqlx::PgPool;
+use tokio::task;
 use uuid::Uuid;
 
 use crate::apis::user::{
@@ -25,7 +27,10 @@ use crate::apis::user::{
 use crate::AppState;
 
 use dotenv::dotenv;
-use std::env;
+use std::{
+    env,
+    sync::{Arc, Mutex},
+};
 
 use super::email_auth::send_password_reset_email;
 
@@ -516,26 +521,50 @@ pub async fn get_user_by_email(
 pub struct ResetEmailSchema {
     emails: Vec<String>,
 }
+use crate::apis::user::email_auth::create_smtp_pool;
 
 pub async fn forgot_password(
     Json(body): Json<ResetEmailSchema>,
 ) -> Result<Json<JsonValue>, StatusCode> {
     let emails = body.emails;
 
-    let mut data: Vec<String> = vec![];
-    let mut bad_entries: Vec<BadEntry> = vec![];
-    for email in emails {
-        match send_password_reset_email(&email).await {
-            Ok(_) => data.push(email),
-            Err(e) => bad_entries.push(BadEntry {
-                email,
-                title: "Email not sent".to_string(),
-                description: e.to_string(),
-            }),
-        };
-    }
+    let data = Arc::new(Mutex::new(vec![]));
+    let bad_entries = Arc::new(Mutex::new(vec![]));
 
-    Ok(Json(json!({"Data":data, "failed_data": bad_entries})))
+    let smtp_pool = create_smtp_pool();
+
+    let tasks = emails
+        .into_iter()
+        .map(|email| {
+            let data = Arc::clone(&data);
+            let bad_entries = Arc::clone(&bad_entries);
+            let smtp_pool = smtp_pool.clone();
+
+            task::spawn(async move {
+                match send_password_reset_email(&smtp_pool, &email).await {
+                    Ok(_) => {
+                        let mut data_lock = data.lock().unwrap();
+                        data_lock.push(email);
+                    }
+                    Err(e) => {
+                        let mut bad_entries_lock = bad_entries.lock().unwrap();
+                        bad_entries_lock.push(BadEntry {
+                            email,
+                            title: "Email not sent".to_string(),
+                            description: e.to_string(),
+                        });
+                    }
+                }
+            })
+        })
+        .collect::<Vec<_>>();
+
+    join_all(tasks).await;
+
+    Ok(Json(json!({
+        "Data": *data.lock().unwrap(),
+        "failed_data": *bad_entries.lock().unwrap(),
+    })))
 }
 
 #[derive(Deserialize)]
