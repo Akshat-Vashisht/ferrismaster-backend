@@ -5,7 +5,7 @@ use lettre::message::Mailbox;
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::PoolConfig;
 use lettre::AsyncSmtpTransport;
-use lettre::{AsyncTransport, Message, SmtpTransport, Tokio1Executor, Transport};
+use lettre::{AsyncTransport, Message, Tokio1Executor};
 use pasetors::claims::{Claims, ClaimsValidationRules};
 use pasetors::keys::SymmetricKey;
 use pasetors::token::UntrustedToken;
@@ -13,8 +13,7 @@ use pasetors::{local, version4::V4, Local};
 
 pub fn generate_token(email: &str) -> String {
     let settings = crate::settings::get_settings();
-    // TODO: CHANGE EXPIRY AFTER DEMO
-    let mut claims = Claims::new_expires_in(&Duration::from_secs(60)).unwrap();
+    let mut claims = Claims::new_expires_in(&Duration::from_secs(86400)).unwrap();
     claims.add_additional("email", email).unwrap();
 
     let sk = SymmetricKey::<V4>::try_from(settings.cookie_secret).unwrap();
@@ -61,7 +60,7 @@ pub fn verify_token(token: &str) -> Result<String, pasetors::errors::Error> {
 }
 
 pub fn create_smtp_pool() -> AsyncSmtpTransport<Tokio1Executor> {
-    let settings = crate::settings::get_settings(); 
+    let settings = crate::settings::get_settings();
 
     let creds = Credentials::new(
         settings.email_user.to_string(),
@@ -160,16 +159,6 @@ pub async fn send_password_reset_email(
         .header(ContentType::TEXT_HTML)
         .body(content.to_string())
         .expect("Failed to Build Email");
-
-    // let creds = Credentials::new(
-    //     settings.email_user.to_string(),
-    //     settings.email_password.to_string(),
-    // );
-
-    // let mailer = AsyncSmtpTransport::<Tokio1Executor>::relay(settings.email_host)
-    //     .unwrap()
-    //     .credentials(creds)
-    //     .build();
 
     smtp_pool.send(email).await
 }
